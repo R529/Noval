@@ -160,6 +160,14 @@
   color: var(--text-muted);
 }
 
+/* 没有任何文件夹时的模块区占位说明，保持一行，不占高度 */
+.noval-view .cl-navempty {
+  padding: 1px 10px 6px;
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: var(--text-faint);
+}
+
 .noval-view .cl-navitem {
   display: flex;
   align-items: center;

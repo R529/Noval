@@ -21755,7 +21755,9 @@ var DEFAULT_MODULES = [
   }
 ];
 var DEFAULT_SETTINGS = {
-  modules: DEFAULT_MODULES,
+  // 模块完全跟随文件树：首次使用不预置任何模块，文件树里有几个文件夹就有几个模块，
+  // 一个文件夹都没有就是空列表（导航里不显示模块）。
+  modules: [],
   focusOnOpen: false,
   workspaceName: "\u4E2A\u4EBA\u5DE5\u4F5C\u53F0",
   navCollapsed: false,
@@ -23372,8 +23374,7 @@ var NovalView = class extends ItemView {
   }
   getModules() {
     const list = this.plugin.settings.modules;
-    if (Array.isArray(list)) return list;
-    return DEFAULT_MODULES;
+    return Array.isArray(list) ? list : [];
   }
   contentFiles() {
     return this._contentFiles.length ? this._contentFiles : this.app.vault.getMarkdownFiles().filter(isContentFile);
@@ -24812,6 +24813,9 @@ var NovalView = class extends ItemView {
       if (expanded) children.forEach((child) => drawModule(child, depth + 1));
     };
     roots.forEach((mod) => drawModule(mod, 0));
+    if (!roots.length) {
+      modules.createDiv({ cls: "cl-navempty", text: "\u8DDF\u968F\u6587\u4EF6\u5939\uFF1A\u5E93\u91CC\u8FD8\u6CA1\u6709\u6587\u4EF6\u5939" });
+    }
     const workspace = group("WORKSPACE");
     addItem(workspace, {
       label: "\u753B\u5E03",
@@ -26532,7 +26536,6 @@ var NovalSettingTab = class extends PluginSettingTab {
 module.exports = class NovalPlugin extends Plugin {
   async onload() {
     const saved = await this.readHostData();
-    const firstRun = !saved || !Array.isArray(saved.modules);
     this.settings = Object.assign({}, DEFAULT_SETTINGS, saved);
     let settingsDirty = false;
     if (!Array.isArray(this.settings.modules)) {
@@ -26570,10 +26573,7 @@ module.exports = class NovalPlugin extends Plugin {
       }
     }
     if (this.syncModulesFromVault()) settingsDirty = true;
-    if (firstRun && !this.settings.modules.length) {
-      this.settings.modules = DEFAULT_MODULES;
-      settingsDirty = true;
-    }
+    if (this.pruneMissingModules()) settingsDirty = true;
     if (settingsDirty) await this.persistSettings();
     this.requestRefresh = debounce(() => this.refreshAll(), 700, true);
     this.registerView(VIEW_TYPE, (leaf) => new NovalView(leaf, this));
@@ -27117,10 +27117,12 @@ module.exports = class NovalPlugin extends Plugin {
    * 手动创建的模块保留配置，等文件夹恢复后还能继续用。 */
   /* 文件夹被删掉之后，指向它的模块条目一并清掉：文件夹没了，模块也不该留在导航里。
    * 没登记文件夹的内置模块不受影响。 */
+  /* 模块只认文件树：模块 = 文件夹，文件夹不在了，这条配置就没有意义。
+   * 首次安装、升级旧配置都会走到这里，保证导航里不会出现点不进去的空模块。 */
   pruneMissingModules() {
     const before = (this.settings.modules || []).length;
     this.settings.modules = (this.settings.modules || []).filter((mod) => {
-      const folder = String(mod.folder || "").replace(/^\/+|\/+$/g, "");
+      const folder = moduleFolderOf(mod);
       if (!folder) return true;
       return Boolean(this.app.vault.getAbstractFileByPath(folder));
     });
