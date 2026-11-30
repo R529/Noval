@@ -19,18 +19,40 @@
   line-height: 1.5;
 }
 
-/* 深色下把主题表面整体压深一档：仍然是同一套灰绿，但和 Obsidian
-   窗口拉开一点明度，避免“整块发灰、边界糊在一起”。只作用于插件内部。 */
+/* =====================================================================
+   深色主题 · 背景层次统一跟随用户当前主题（2026-11-30）
+
+   以前这里写死 Lomes 的灰绿色号，换主题后外壳跳色、内容区却跟着主题变，
+   一个窗口里两种色调。现在只在 body 上定义变量，不写死任何色号：
+   用主题的 --background-secondary 做底，--text-normal 按比例混出层次。
+   只定义变量，不影响插件以外的元素。
+   ===================================================================== */
+body.theme-dark {
+  --nv-dark-base: var(--background-secondary, #202020);
+  --nv-dark-ink: var(--text-normal, #dcddde);
+  --nv-dark-canvas: var(--nv-dark-base);
+  --nv-dark-pane: color-mix(in srgb, var(--nv-dark-ink) 4%, var(--nv-dark-base));
+  --nv-dark-card: color-mix(in srgb, var(--nv-dark-ink) 8%, var(--nv-dark-base));
+  --nv-dark-hover: color-mix(in srgb, var(--nv-dark-ink) 12%, var(--nv-dark-base));
+  --nv-dark-line: color-mix(in srgb, var(--nv-dark-ink) 13%, transparent);
+  --nv-dark-line-strong: color-mix(in srgb, var(--nv-dark-ink) 22%, transparent);
+  --nv-dark-hover-soft: color-mix(in srgb, var(--nv-dark-ink) 8%, transparent);
+  --nv-dark-muted: var(--text-muted, color-mix(in srgb, var(--nv-dark-ink) 78%, transparent));
+  --nv-dark-faint: var(--text-faint, color-mix(in srgb, var(--nv-dark-ink) 58%, transparent));
+}
+
+/* 把 Obsidian 表面变量映射到上面那套层次，插件内部统一消费。
+   注意不要写 var(--background-secondary) 自引用，自定义属性会失效。 */
 .theme-dark .noval-view .cl-app {
-  --background-primary: #3f4a48;
-  --background-primary-alt: #434e4c;
-  --background-secondary: #394442;
-  --background-secondary-alt: #323c3a;
-  --background-modifier-border: rgba(231, 237, 232, 0.13);
-  --background-modifier-border-hover: rgba(231, 237, 232, 0.22);
-  --background-modifier-hover: rgba(231, 237, 232, 0.07);
-  --text-muted: #cbd6d0;
-  --text-faint: #9faca6;
+  --background-primary: var(--nv-dark-pane);
+  --background-primary-alt: var(--nv-dark-card);
+  --background-secondary: var(--nv-dark-canvas);
+  --background-secondary-alt: var(--nv-dark-hover);
+  --background-modifier-border: var(--nv-dark-line);
+  --background-modifier-border-hover: var(--nv-dark-line-strong);
+  --background-modifier-hover: var(--nv-dark-hover-soft);
+  --text-muted: var(--nv-dark-muted);
+  --text-faint: var(--nv-dark-faint);
 }
 
 /* ---------------- 左侧导航 ---------------- */
@@ -2375,14 +2397,14 @@ body.noval-focus .workspace-leaf-resize-handle {
   --hm-line-strong: rgba(231, 237, 232, 0.2);
   --hm-panel: rgba(255, 255, 255, 0.08);
   --hm-panel-soft: rgba(255, 255, 255, 0.045);
-  --hm-solid: #3f4a48;
+  --hm-solid: var(--nv-dark-pane);
   --hm-track: rgba(231, 237, 232, 0.11);
   --hm-accent: #b7d79a;
   --hm-violet: #b394af;
   --hm-grad: linear-gradient(120deg, #b7d79a 0%, #9ccbc4 55%, #b394af 100%);
   --hm-shadow: 0 18px 46px rgba(0, 0, 0, 0.34);
   padding: 0;
-  background: #3f4a48;
+  background: var(--nv-dark-pane);
   color: var(--hm-text);
 }
 
@@ -3273,12 +3295,12 @@ body.theme-light .noval-view .cl-hm-branch { color: #6e9460; }
    只改导航列与它的浮起面板，右侧页面继续使用 Obsidian 原本的主题。
    ===================================================================== */
 .theme-dark .noval-view .cl-nav {
-  background: #323c3a;
+  background: var(--nv-dark-canvas);
 }
 
 .theme-dark .noval-view .cl-nav::before {
-  background: #394442;
-  border-color: rgba(231, 237, 232, 0.12);
+  background: var(--nv-dark-pane);
+  border-color: var(--nv-dark-line);
 }
 
 /* 画布与浮起面板沿用原结构：
@@ -3445,8 +3467,8 @@ body.theme-light .noval-view .cl-hm-branch { color: #6e9460; }
 
 /* 收起后的浮出按钮 */
 .noval-view .cl-navrestore {
-  border-color: rgba(231, 237, 232, 0.12);
-  background: #404b49;
+  border-color: var(--nv-dark-line, rgba(231, 237, 232, 0.12));
+  background: var(--nv-dark-pane, #404b49);
   color: #cbd4ce;
 }
 
@@ -3532,7 +3554,7 @@ body.theme-light .noval-view .cl-navrestore {
 
 /* 深色下首页与外层面板保持同一底色 */
 body.theme-dark .noval-view .cl-hm-scroll {
-  background: #3f4a48;
+  background: var(--nv-dark-pane);
 }
 
 /* 首页浅色 token */
@@ -3646,11 +3668,11 @@ body.theme-light .noval-view .cl-hm-note {
 }
 
 .theme-dark .noval-view .cl-inbox-page {
-  --inbx-surface: #434e4c;
-  --inbx-surface-hover: #475250;
+  --inbx-surface: var(--nv-dark-card);
+  --inbx-surface-hover: var(--nv-dark-hover);
   --inbx-shadow: 0 2px 7px rgba(0, 0, 0, 0.18);
-  --md-surface: #434e4c;
-  --md-surface-hover: #475250;
+  --md-surface: var(--nv-dark-card);
+  --md-surface-hover: var(--nv-dark-hover);
   --md-shadow: 0 2px 7px rgba(0, 0, 0, 0.18);
 }
 
@@ -4476,8 +4498,8 @@ body.theme-light .noval-view .cl-hm-note {
 }
 
 .theme-dark .noval-view .cl-md-page {
-  --md-surface: #434e4c;
-  --md-surface-hover: #475250;
+  --md-surface: var(--nv-dark-card);
+  --md-surface-hover: var(--nv-dark-hover);
   --md-shadow: 0 2px 7px rgba(0, 0, 0, 0.18);
 }
 
@@ -6092,15 +6114,14 @@ body.theme-light .noval-view .cl-hm-note {
   background: var(--nv-canvas);
 }
 
-/* 深色沿用工作台自身的灰绿层级：右侧与左侧导航同一套明度，
-   不再往下压深，避免整块发黑、和导航割裂。 */
+/* 深色：右侧与左侧导航共用同一套跟随主题的层次，不再写死灰绿。 */
 .theme-dark .noval-view .cl-main {
-  --nv-canvas: #394442;
-  --nv-pane: #3f4a48;
-  --nv-pane-2: #37413f;
-  --nv-card: #444f4c;
-  --nv-line: rgba(231, 237, 232, 0.12);
-  --nv-line-soft: rgba(231, 237, 232, 0.06);
+  --nv-canvas: var(--nv-dark-canvas);
+  --nv-pane: var(--nv-dark-pane);
+  --nv-pane-2: var(--nv-dark-hover);
+  --nv-card: var(--nv-dark-card);
+  --nv-line: var(--nv-dark-line);
+  --nv-line-soft: var(--nv-dark-hover-soft);
   --nv-shadow: 0 1px 3px rgba(0, 0, 0, 0.24);
   background: var(--nv-canvas);
 }

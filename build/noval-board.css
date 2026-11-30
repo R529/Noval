@@ -2095,25 +2095,25 @@
 /* Dark theme: solid surfaces one step above the canvas, so the grid never
    shows through and the toolbar reads as a raised panel rather than a hole. */
 .theme-dark .noval-board-toolbar {
-  border-color: rgba(255, 255, 255, 0.12);
-  background: #2f3634;
+  border-color: var(--nv-dark-line, rgba(255, 255, 255, 0.12));
+  background: var(--nv-dark-pane, #2f3634);
   box-shadow: 0 2px 14px rgba(0, 0, 0, 0.45);
 }
 
 .theme-dark .noval-board-btn {
   border-color: transparent;
-  background: #3d4644;
+  background: var(--nv-dark-card, #3d4644);
   box-shadow: none;
   color: var(--text-muted);
 }
 
 .theme-dark .noval-board-btn:hover {
-  background: #4a5451;
+  background: var(--nv-dark-hover, #4a5451);
   color: var(--text-normal);
 }
 
 .theme-dark .noval-board-btn:disabled {
-  background: #343b39;
+  background: var(--nv-dark-canvas, #343b39);
   color: var(--text-faint);
 }
 
@@ -3295,8 +3295,8 @@
 }
 
 .theme-dark .cl-root {
-  --vw-card-bg: #434e4c;
-  --vw-card-bg-hover: #475250;
+  --vw-card-bg: var(--nv-dark-card);
+  --vw-card-bg-hover: var(--nv-dark-hover);
   --vw-card-shadow: 0 2px 7px rgba(0, 0, 0, .18);
 }
 
@@ -3612,7 +3612,7 @@
 /* 画布集封面配色：按文件夹自动取色，可在卡片菜单里手动覆盖。
  * 只影响卡片封面底色，画布编辑器背景不受影响。
  * 深色值不是把浅色值压暗，而是按浅色主题“封面略深于卡片”的同一关系重算：
- * 亮度与卡片（#434e4c）齐平，只靠色相区分，否则六色都会糊成同一块黑。 */
+ * 亮度与卡片色齐平，只靠色相区分，否则六色都会糊成同一块黑。 */
 .cl-root .vw-cover[data-tint="olive"] { --vw-tint: #eef2e4; }
 .cl-root .vw-cover[data-tint="teal"] { --vw-tint: #e6efec; }
 .cl-root .vw-cover[data-tint="sand"] { --vw-tint: #f4eee1; }
@@ -4055,8 +4055,8 @@
 }
 
 .theme-dark .cl-root {
-  --nvg-card: #434e4c;
-  --nvg-card-hover: #475250;
+  --nvg-card: var(--nv-dark-card);
+  --nvg-card-hover: var(--nv-dark-hover);
 }
 
 /* ---------- 外框 ---------- */
