@@ -1332,20 +1332,29 @@ var NovalNotesPanel2 = class {
     if (!el) return;
     const info = this.noval.refSummary ? this.noval.refSummary(card) : null;
     const n = info ? info.notes : 0;
-    if (!n) {
+    const bInfo = this.noval.boardRefSummary ? this.noval.boardRefSummary(card) : null;
+    const bn = bInfo ? bInfo.notes : 0;
+    if (!n && !bn) {
       el.addClass("is-hidden");
       el.setAttribute("title", "");
       return;
     }
     el.removeClass("is-hidden");
-    const places = info.places || n;
-    const lines = [
-      "\u88AB " + n + " \u7BC7\u7B14\u8BB0\u5F15\u7528" + (places > n ? " \xB7 \u5171 " + places + " \u5904" : "")
-    ];
-    const names = info.names || [];
-    for (const nm of names.slice(0, 8)) lines.push("\xB7 " + nm);
-    if (names.length > 8) lines.push("\xB7 \u2026\u8FD8\u6709 " + (names.length - 8) + " \u7BC7");
-    if (info.ambiguous) lines.push("\uFF08\u6709\u540C\u540D\u6587\u4EF6\uFF0C\u94FE\u63A5\u53EF\u80FD\u6307\u9519\uFF0C\u6CE8\u610F\uFF09");
+    const lines = [];
+    if (n) {
+      const places = info.places || n;
+      lines.push("\u88AB " + n + " \u7BC7\u7B14\u8BB0\u5F15\u7528" + (places > n ? " \xB7 \u5171 " + places + " \u5904" : ""));
+      const names = info.names || [];
+      for (const nm of names.slice(0, 8)) lines.push("\xB7 " + nm);
+      if (names.length > 8) lines.push("\xB7 \u2026\u8FD8\u6709 " + (names.length - 8) + " \u7BC7");
+      if (info.ambiguous) lines.push("\uFF08\u6709\u540C\u540D\u6587\u4EF6\uFF0C\u94FE\u63A5\u53EF\u80FD\u6307\u9519\uFF0C\u6CE8\u610F\uFF09");
+    }
+    if (bn) {
+      if (lines.length) lines.push("");
+      lines.push("\u88AB " + bn + " \u5F20\u753B\u5E03\u5F15\u7528" + (bInfo.places > bn ? " \xB7 \u5171 " + bInfo.places + " \u5904" : ""));
+      for (const nm of bInfo.names.slice(0, 8)) lines.push("\xB7 " + nm);
+      if (bInfo.names.length > 8) lines.push("\xB7 \u2026\u8FD8\u6709 " + (bInfo.names.length - 8) + " \u5F20");
+    }
     el.setAttribute("title", lines.join("\n"));
   }
   renderCardBody(bodyEl, card, textOverride, interactive = true) {
@@ -1877,6 +1886,19 @@ var NovalNotesPanel2 = class {
         disabled: true
       });
     }
+    const boardInfo = this.noval.boardRefSummary ? this.noval.boardRefSummary(card) : null;
+    const bn = boardInfo ? boardInfo.notes : 0;
+    if (this.noval.boardRefsReady && !this.noval.boardRefsReady()) {
+      items.push({ title: "\u753B\u5E03\u5F15\u7528\u7EDF\u8BA1\u51C6\u5907\u4E2D\u2026", icon: "corner-down-right", disabled: true });
+    } else if (bn) {
+      items.push({
+        title: "\u88AB " + bn + " \u5F20\u753B\u5E03\u5F15\u7528\u2026",
+        icon: "corner-down-right",
+        onClick: () => new NovalBundle2.RefListModal(this.app, boardInfo, (r) => this.openBoardRef(r.path)).open()
+      });
+    } else {
+      items.push({ title: "\u8FD8\u6CA1\u6709\u753B\u5E03\u5F15\u7528\u8FD9\u5F20\u5361\u7247", icon: "corner-down-right", disabled: true });
+    }
     items.push({
       title: "\u5728\u6587\u4EF6\u4E2D\u5B9A\u4F4D",
       icon: "file-search",
@@ -1981,10 +2003,27 @@ var NovalNotesPanel2 = class {
       view.editor.focus();
     }
   }
+  async openBoardRef(path) {
+    const file = this.app.vault.getAbstractFileByPath(String(path || ""));
+    if (!(file instanceof TFile)) {
+      new Notice2("\u8FD9\u5F20\u753B\u5E03\u627E\u4E0D\u5230\u4E86");
+      return;
+    }
+    const leaf = this.app.workspace.getLeaf(true);
+    if (!leaf || typeof leaf.openFile !== "function") {
+      new Notice2("\u6253\u4E0D\u5F00\u8FD9\u5F20\u753B\u5E03");
+      return;
+    }
+    await leaf.openFile(file);
+  }
   confirmDelete(card) {
     const info = this.noval.refSummary ? this.noval.refSummary(card) : null;
     const n = info ? info.notes : 0;
-    const detail = n ? "\u8FD9\u5F20\u5361\u8FD8\u88AB " + n + " \u7BC7\u7B14\u8BB0\u5F15\u7528\uFF0C\u5220\u9664\u540E\u8FD9\u4E9B\u5F15\u7528\u4F1A\u5931\u6548\u3002" : "";
+    let detail = n ? "\u8FD9\u5F20\u5361\u8FD8\u88AB " + n + " \u7BC7\u7B14\u8BB0\u5F15\u7528\uFF0C\u5220\u9664\u540E\u8FD9\u4E9B\u5F15\u7528\u4F1A\u5931\u6548\u3002" : "";
+    if (this.noval.boardRefDeleteDetail) {
+      const boardDetail = this.noval.boardRefDeleteDetail(card);
+      if (boardDetail) detail += (detail ? "\n" : "") + boardDetail;
+    }
     new NovalBundle2.ConfirmModal(
       this.app,
       "\u5220\u9664\u8FD9\u6761\u5361\u7247\uFF1F",

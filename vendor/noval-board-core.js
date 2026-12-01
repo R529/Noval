@@ -5083,7 +5083,7 @@ var _BoardView = class _BoardView2 extends import_obsidian16.TextFileView {
     this.edgeBar.addEventListener("dblclick", (evt) => evt.stopPropagation());
     this.zoomEl = this.root.createDiv({ cls: "noval-board-zoom", text: "100%" });
     this.hintEl = this.root.createDiv({ cls: "noval-board-hint is-hidden" });
-    this.hintEl.createDiv({ cls: "noval-hint-title", text: "\u7A7A\u767D\u767D\u677F" });
+    this.hintEl.createDiv({ cls: "noval-hint-title", text: "\u7A7A\u767D\u753B\u5E03" });
     this.hintEl.createDiv({
       cls: "noval-hint-sub",
       text: "\u62D6\u5165\u5361\u7247\u6216\u6587\u4EF6 \xB7 \u53CC\u51FB\u7A7A\u767D\u5904\u65B0\u5EFA\u5361\u7247 \xB7 \u6EDA\u8F6E\u7F29\u653E \xB7 \u7A7A\u683C\u62D6\u52A8\u5E73\u79FB"
@@ -11229,7 +11229,7 @@ var NovalBoardPlugin = class extends import_obsidian21.Plugin {
     });
     this.addCommand({
       id: "new-card-board",
-      name: "\u65B0\u5EFA\u7A7A\u767D\u767D\u677F",
+      name: "\u65B0\u5EFA\u7A7A\u767D\u753B\u5E03",
       callback: () => {
         void this.createBoard();
       }

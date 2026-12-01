@@ -6005,6 +6005,47 @@ body.theme-light .noval-view .cl-hm-note {
   font-variant-numeric: tabular-nums;
 }
 
+/* ---------- 模块页 · 画布引用标记 ----------
+   被画布引用过的笔记标一个小红点，两种视图都是纯绝对定位的装饰：
+   · 网格卡片：左上角边缘，落在缩略图原有的 12px 内边距里，压不到正文；
+   · 列表行：落在「标签」和「日期」之间那 12px 空隙里，不占列、不动日期对齐。
+   都不改尺寸 / 内边距 / 栅格列数，多选时不渲染。 */
+.noval-view .cl-mdv-body .cl-md-tile > .cl-md-refdot {
+  position: absolute;
+  left: 4px;
+  top: 4px;
+  z-index: 3;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--color-red, #d9534f);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--background-primary) 90%, transparent);
+  cursor: default;
+}
+
+/* 列表行只加一条定位参照（position:relative 本身不产生任何视觉变化） */
+.noval-view .cl-mdv-row {
+  position: relative;
+}
+
+.noval-view .cl-mdv-row > .cl-md-refdot {
+  position: absolute;
+  top: 50%;
+  /* 日期是右对齐的，文字最多 5 个字符（如 12-31）约 30px 宽，
+     62px / 56px 两种列宽下它的右边缘都在距右 48px 处。
+     所以把点放在距右 85px：正好在日期文字左边约 6px，不会压到字，
+     也不用随窄屏改值（列宽变了但文字的右锚点没变）。 */
+  right: 85px;
+  transform: translateY(-50%);
+  z-index: 2;
+  /* 和卡片笔记里「被 N 篇笔记引用」那个点同尺寸 5px，不加外圈 */
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--color-red, #d9534f);
+  cursor: default;
+}
+
 /* 列表行的单条操作按钮：默认淡显，悬停整行时加深 */
 .noval-view .cl-mdv-del,
 .noval-view .cl-mdv-more {

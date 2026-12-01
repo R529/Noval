@@ -2975,16 +2975,27 @@ var require_noval_notes_core = __commonJS({
         if (!el) return;
         const info = this.plugin.refSummary(card);
         const n = info ? info.notes : 0;
-        if (!n) {
+        const bInfo = this.plugin.boardRefSummary ? this.plugin.boardRefSummary(card) : null;
+        const bn = bInfo ? bInfo.notes : 0;
+        if (!n && !bn) {
           el.addClass("is-hidden");
           el.setAttr("title", "");
           return;
         }
         el.removeClass("is-hidden");
-        const lines = ["\u88AB " + n + " \u7BC7\u7B14\u8BB0\u5F15\u7528" + (info.places > n ? " \xB7 \u5171 " + info.places + " \u5904" : "")];
-        for (const nm of info.names.slice(0, 8)) lines.push("\xB7 " + nm);
-        if (info.names.length > 8) lines.push("\xB7 \u2026\u8FD8\u6709 " + (info.names.length - 8) + " \u7BC7");
-        if (info.ambiguous) lines.push("\uFF08\u6709\u540C\u540D\u6587\u4EF6\uFF0C\u94FE\u63A5\u53EF\u80FD\u6307\u9519\uFF0C\u6CE8\u610F\uFF09");
+        const lines = [];
+        if (n) {
+          lines.push("\u88AB " + n + " \u7BC7\u7B14\u8BB0\u5F15\u7528" + (info.places > n ? " \xB7 \u5171 " + info.places + " \u5904" : ""));
+          for (const nm of info.names.slice(0, 8)) lines.push("\xB7 " + nm);
+          if (info.names.length > 8) lines.push("\xB7 \u2026\u8FD8\u6709 " + (info.names.length - 8) + " \u7BC7");
+          if (info.ambiguous) lines.push("\uFF08\u6709\u540C\u540D\u6587\u4EF6\uFF0C\u94FE\u63A5\u53EF\u80FD\u6307\u9519\uFF0C\u6CE8\u610F\uFF09");
+        }
+        if (bn) {
+          if (lines.length) lines.push("");
+          lines.push("\u88AB " + bn + " \u5F20\u753B\u5E03\u5F15\u7528" + (bInfo.places > bn ? " \xB7 \u5171 " + bInfo.places + " \u5904" : ""));
+          for (const nm of bInfo.names.slice(0, 8)) lines.push("\xB7 " + nm);
+          if (bInfo.names.length > 8) lines.push("\xB7 \u2026\u8FD8\u6709 " + (bInfo.names.length - 8) + " \u5F20");
+        }
         el.setAttr("title", lines.join("\n"));
       }
       /**
@@ -3020,7 +3031,12 @@ var require_noval_notes_core = __commonJS({
         if (!names.length) return "";
         const shown = names.slice(0, 3).join("\u3001") + (names.length > 3 ? " \u7B49" : "");
         const head = list.length === 1 ? "\u8FD9\u5F20\u5361\u7247\u88AB " + this.plugin.refCount(hits[0]) + " \u7BC7\u7B14\u8BB0\u5F15\u7528\u7740" : "\u5176\u4E2D " + hits.length + " \u6761\u88AB\u7B14\u8BB0\u5F15\u7528\uFF0C\u6D89\u53CA " + names.length + " \u7BC7\u7B14\u8BB0";
-        return head + "\uFF1A" + shown + "\u3002\u5220\u9664\u540E\u8FD9\u4E9B\u5730\u65B9\u7684\u94FE\u63A5\u4F1A\u5931\u6548\uFF08\u663E\u793A\u4E3A\u300C\u627E\u4E0D\u5230\u8BE5\u5757\u300D\uFF09\u3002";
+        let text = head + "\uFF1A" + shown + "\u3002\u5220\u9664\u540E\u8FD9\u4E9B\u5730\u65B9\u7684\u94FE\u63A5\u4F1A\u5931\u6548\uFF08\u663E\u793A\u4E3A\u300C\u627E\u4E0D\u5230\u8BE5\u5757\u300D\uFF09\u3002";
+        if (this.plugin.boardRefDeleteDetail) {
+          const boardDetail = this.plugin.boardRefDeleteDetail(list);
+          if (boardDetail) text += "\n" + boardDetail;
+        }
+        return text;
       }
       /** 把一段文字塞进卡片正文，命中的搜索词用 <mark> 标出来（跟原型一致） */
       appendHighlighted(parent, text, kw) {
@@ -3193,6 +3209,19 @@ var require_noval_notes_core = __commonJS({
         } else {
           items.push({ title: "\u8FD8\u6CA1\u6709\u7B14\u8BB0\u5F15\u7528\u8FD9\u5F20\u5361\u7247", icon: "corner-down-right", disabled: true });
         }
+        const boardInfo = this.plugin.boardRefSummary ? this.plugin.boardRefSummary(card) : null;
+        const bn = boardInfo ? boardInfo.notes : 0;
+        if (!this.plugin.boardRefsReady || !this.plugin.boardRefsReady()) {
+          items.push({ title: "\u753B\u5E03\u5F15\u7528\u7EDF\u8BA1\u51C6\u5907\u4E2D\u2026", icon: "corner-down-right", disabled: true });
+        } else if (bn) {
+          items.push({
+            title: "\u88AB " + bn + " \u5F20\u753B\u5E03\u5F15\u7528\u2026",
+            icon: "corner-down-right",
+            onClick: () => new RefListModal(this.app, boardInfo, (r) => this.openBoardRef(r.path)).open()
+          });
+        } else {
+          items.push({ title: "\u8FD8\u6CA1\u6709\u753B\u5E03\u5F15\u7528\u8FD9\u5F20\u5361\u7247", icon: "corner-down-right", disabled: true });
+        }
         items.push({
           title: "\u5728\u6587\u4EF6\u4E2D\u5B9A\u4F4D",
           icon: "file-search",
@@ -3283,6 +3312,20 @@ var require_noval_notes_core = __commonJS({
           view.editor.setCursor(from);
           view.editor.scrollIntoView({ from, to }, true);
         }
+      }
+      /** 跳到引用这张卡片的画布，新标签页打开，不顶掉当前视图 */
+      async openBoardRef(path) {
+        const file = this.app.vault.getAbstractFileByPath(String(path || ""));
+        if (!(file instanceof TFile)) {
+          new Notice2("\u8FD9\u5F20\u753B\u5E03\u627E\u4E0D\u5230\u4E86");
+          return;
+        }
+        const leaf = this.app.workspace.getLeaf(true);
+        if (!leaf || typeof leaf.openFile !== "function") {
+          new Notice2("\u6253\u4E0D\u5F00\u8FD9\u5F20\u753B\u5E03");
+          return;
+        }
+        await leaf.openFile(file);
       }
       /**
        * 进入编辑态的唯一入口（双击与菜单都走这里）。
@@ -3803,6 +3846,119 @@ var require_noval_notes_core = __commonJS({
           ambiguous: e.ambiguous
         };
       }
+      /* ===================================================================
+           画布引用反向索引（2026-12-01）
+      
+           画布节点用 node.file（vault 相对路径）记录引用的笔记/媒体，
+           卡片节点额外带 blockId。这里扫描所有 .noval，建两张反向索引：
+             _boardFileRefs：文件路径 → 引用它的画布
+             _boardCardRefs：文件#^块ID → 引用它的画布
+           只用于插件内部展示与删除提示，不碰 Obsidian 文件树。
+           =================================================================== */
+      async refreshBoardRefs() {
+        const fileIdx = /* @__PURE__ */ new Map();
+        const cardIdx = /* @__PURE__ */ new Map();
+        let files = [];
+        try {
+          files = this.app.vault.getFiles() || [];
+        } catch (e) {
+        }
+        const boards = files.filter((f) => String(f.extension || "").toLowerCase() === "noval");
+        const add = (idx, key, path, name, line) => {
+          let e = idx.get(key);
+          if (!e) idx.set(key, e = { boards: /* @__PURE__ */ new Map(), places: 0 });
+          e.places += 1;
+          let r = e.boards.get(path);
+          if (!r) e.boards.set(path, r = { path, name, lines: [] });
+          r.lines.push(line);
+        };
+        for (const f of boards) {
+          let data = null;
+          try {
+            data = JSON.parse(await this.app.vault.cachedRead(f));
+          } catch (e) {
+            continue;
+          }
+          const nodes = Array.isArray(data && data.nodes) ? data.nodes : [];
+          const name = String(f.basename || f.path);
+          const path = String(f.path);
+          for (let i = 0; i < nodes.length; i += 1) {
+            const node = nodes[i];
+            if (!node || typeof node !== "object") continue;
+            const fp = typeof node.file === "string" ? node.file : "";
+            if (!fp) continue;
+            add(fileIdx, fp, path, name, i + 1);
+            if (node.type === "card" && node.blockId) {
+              add(cardIdx, fp + "#^" + String(node.blockId).toLowerCase(), path, name, i + 1);
+            }
+          }
+        }
+        this._boardFileRefs = fileIdx;
+        this._boardCardRefs = cardIdx;
+        this._boardRefsReady = true;
+      }
+      boardRefsReady() {
+        return !!this._boardRefsReady;
+      }
+      queueBoardRefs(delay) {
+        if (this._boardRefTimer) clearTimeout(this._boardRefTimer);
+        this._boardRefTimer = setTimeout(() => {
+          this._boardRefTimer = null;
+          this.refreshBoardRefs().catch(() => {
+          });
+          this.notifyRefs();
+        }, typeof delay === "number" ? delay : 600);
+      }
+      /** 返回与 RefListModal 同形状的 {notes, places, names, list}，传卡片或文件路径 */
+      boardRefSummary(target) {
+        if (!this._boardRefsReady) return null;
+        let key = "";
+        if (typeof target === "string") key = target;
+        else if (target && target.filePath && target.id) key = target.filePath + "#^" + String(target.id).toLowerCase();
+        else if (target && typeof target.file === "string") key = target.file;
+        else if (target && typeof target.path === "string") key = target.path;
+        if (!key) return null;
+        const e = this._boardCardRefs && this._boardCardRefs.get(key) || this._boardFileRefs && this._boardFileRefs.get(key);
+        if (!e || !e.boards.size) return null;
+        const rows = [];
+        const seen = /* @__PURE__ */ new Map();
+        for (const r of e.boards.values()) {
+          const name = String(r.name);
+          seen.set(name, (seen.get(name) || 0) + 1);
+          const line = r.lines.length ? Math.min.apply(null, r.lines) : -1;
+          rows.push({ path: r.path, name, line, places: r.lines.length });
+        }
+        for (const r of rows) {
+          if ((seen.get(r.name) || 0) > 1) {
+            const parts = r.path.split("/");
+            if (parts.length > 1) r.name = r.name + " \xB7 " + parts[parts.length - 2];
+          }
+        }
+        rows.sort((a, b) => a.name.localeCompare(b.name));
+        return { notes: rows.length, places: e.places, names: rows.map((r) => r.name), list: rows };
+      }
+      boardRefCount(target) {
+        const s = this.boardRefSummary(target);
+        return s ? s.notes : 0;
+      }
+      /** 删除前提示文案：被哪些画布引用（无引用返回空串） */
+      boardRefDeleteDetail(cards) {
+        const list = Array.isArray(cards) ? cards : [cards];
+        const names = [];
+        let count = 0;
+        for (const c of list) {
+          const s = this.boardRefSummary(c);
+          if (!s) continue;
+          count += s.notes;
+          for (const n of s.names) if (names.indexOf(n) === -1) names.push(n);
+        }
+        if (!names.length) return "";
+        const shown = names.slice(0, 3).join("\u3001") + (names.length > 3 ? " \u7B49" : "");
+        const isCard = list.length === 1 && !!(list[0] && list[0].filePath && list[0].id);
+        const what = isCard ? "\u8FD9\u5F20\u5361\u7247" : "\u8FD9\u4E2A\u6587\u4EF6";
+        const head = list.length === 1 ? what + "\u8FD8\u88AB " + count + " \u5F20\u753B\u5E03\u5F15\u7528" : "\u5176\u4E2D " + list.length + " \u4E2A\u88AB\u753B\u5E03\u5F15\u7528\uFF0C\u6D89\u53CA " + names.length + " \u5F20\u753B\u5E03";
+        return head + "\uFF1A" + shown + "\u3002\u5220\u9664\u540E\u8FD9\u4E9B\u753B\u5E03\u4E0A\u7684\u8282\u70B9\u4F1A\u5931\u6548\u3002";
+      }
       /** 通知已打开的面板：只刷新引用数字，不重读文件 */
       notifyRefs() {
         for (const leaf of this.app.workspace.getLeavesOfType(VIEW_TYPE_QM)) {
@@ -3910,8 +4066,29 @@ var require_noval_notes_core = __commonJS({
           this.app.vault.on("modify", (f) => {
             this.pruneSoon(f);
             this.invalidateCards();
+            if (f && String(f.extension || "").toLowerCase() === "noval") this.queueBoardRefs(300);
           })
         );
+        this.registerEvent(this.app.vault.on("create", (f) => {
+          if (f && String(f.extension || "").toLowerCase() === "noval") this.queueBoardRefs(200);
+        }));
+        this.registerEvent(this.app.vault.on("delete", (f) => {
+          if (f && String(f.extension || "").toLowerCase() === "noval") {
+            this.queueBoardRefs(200);
+            return;
+          }
+          if (!f || !this._boardRefsReady) return;
+          const info = this.boardRefSummary(String(f.path || ""));
+          if (info && info.notes) {
+            const shown = info.names.slice(0, 3).join("\u3001") + (info.names.length > 3 ? " \u7B49" : "");
+            new Notice2("\u300C" + f.basename + "\u300D\u88AB " + info.notes + " \u5F20\u753B\u5E03\u5F15\u7528\uFF1A" + shown + "\uFF0C\u76F8\u5173\u8282\u70B9\u4F1A\u663E\u793A\u5931\u6548\u3002", 9e3);
+          }
+          this.queueBoardRefs(200);
+        }));
+        this.registerEvent(this.app.vault.on("rename", (f, oldPath) => {
+          if (f && String(f.extension || "").toLowerCase() === "noval") this.queueBoardRefs(200);
+          else if (String(oldPath || "").toLowerCase().endsWith(".noval")) this.queueBoardRefs(200);
+        }));
         if (this.app.metadataCache) {
           this.registerEvent(
             this.app.metadataCache.on("resolved", () => {
@@ -3925,6 +4102,8 @@ var require_noval_notes_core = __commonJS({
         const boot = () => {
           check();
           this.warmCards();
+          this.refreshBoardRefs().catch(() => {
+          });
         };
         if (this.app.workspace.onLayoutReady) this.app.workspace.onLayoutReady(boot);
         else boot();
@@ -10471,7 +10650,7 @@ ${edgeLines.join("\n")}`);
         this.edgeBar.addEventListener("dblclick", (evt) => evt.stopPropagation());
         this.zoomEl = this.root.createDiv({ cls: "noval-board-zoom", text: "100%" });
         this.hintEl = this.root.createDiv({ cls: "noval-board-hint is-hidden" });
-        this.hintEl.createDiv({ cls: "noval-hint-title", text: "\u7A7A\u767D\u767D\u677F" });
+        this.hintEl.createDiv({ cls: "noval-hint-title", text: "\u7A7A\u767D\u753B\u5E03" });
         this.hintEl.createDiv({
           cls: "noval-hint-sub",
           text: "\u62D6\u5165\u5361\u7247\u6216\u6587\u4EF6 \xB7 \u53CC\u51FB\u7A7A\u767D\u5904\u65B0\u5EFA\u5361\u7247 \xB7 \u6EDA\u8F6E\u7F29\u653E \xB7 \u7A7A\u683C\u62D6\u52A8\u5E73\u79FB"
@@ -16617,7 +16796,7 @@ ${head.content}` }, ...recent.slice(1)] : [{ role: "user", content: block }, ...
         });
         this.addCommand({
           id: "new-card-board",
-          name: "\u65B0\u5EFA\u7A7A\u767D\u767D\u677F",
+          name: "\u65B0\u5EFA\u7A7A\u767D\u753B\u5E03",
           callback: () => {
             void this.createBoard();
           }
@@ -20699,20 +20878,29 @@ var require_noval_notes = __commonJS({
         if (!el) return;
         const info = this.noval.refSummary ? this.noval.refSummary(card) : null;
         const n = info ? info.notes : 0;
-        if (!n) {
+        const bInfo = this.noval.boardRefSummary ? this.noval.boardRefSummary(card) : null;
+        const bn = bInfo ? bInfo.notes : 0;
+        if (!n && !bn) {
           el.addClass("is-hidden");
           el.setAttribute("title", "");
           return;
         }
         el.removeClass("is-hidden");
-        const places = info.places || n;
-        const lines = [
-          "\u88AB " + n + " \u7BC7\u7B14\u8BB0\u5F15\u7528" + (places > n ? " \xB7 \u5171 " + places + " \u5904" : "")
-        ];
-        const names = info.names || [];
-        for (const nm of names.slice(0, 8)) lines.push("\xB7 " + nm);
-        if (names.length > 8) lines.push("\xB7 \u2026\u8FD8\u6709 " + (names.length - 8) + " \u7BC7");
-        if (info.ambiguous) lines.push("\uFF08\u6709\u540C\u540D\u6587\u4EF6\uFF0C\u94FE\u63A5\u53EF\u80FD\u6307\u9519\uFF0C\u6CE8\u610F\uFF09");
+        const lines = [];
+        if (n) {
+          const places = info.places || n;
+          lines.push("\u88AB " + n + " \u7BC7\u7B14\u8BB0\u5F15\u7528" + (places > n ? " \xB7 \u5171 " + places + " \u5904" : ""));
+          const names = info.names || [];
+          for (const nm of names.slice(0, 8)) lines.push("\xB7 " + nm);
+          if (names.length > 8) lines.push("\xB7 \u2026\u8FD8\u6709 " + (names.length - 8) + " \u7BC7");
+          if (info.ambiguous) lines.push("\uFF08\u6709\u540C\u540D\u6587\u4EF6\uFF0C\u94FE\u63A5\u53EF\u80FD\u6307\u9519\uFF0C\u6CE8\u610F\uFF09");
+        }
+        if (bn) {
+          if (lines.length) lines.push("");
+          lines.push("\u88AB " + bn + " \u5F20\u753B\u5E03\u5F15\u7528" + (bInfo.places > bn ? " \xB7 \u5171 " + bInfo.places + " \u5904" : ""));
+          for (const nm of bInfo.names.slice(0, 8)) lines.push("\xB7 " + nm);
+          if (bInfo.names.length > 8) lines.push("\xB7 \u2026\u8FD8\u6709 " + (bInfo.names.length - 8) + " \u5F20");
+        }
         el.setAttribute("title", lines.join("\n"));
       }
       renderCardBody(bodyEl, card, textOverride, interactive = true) {
@@ -21251,6 +21439,19 @@ var require_noval_notes = __commonJS({
             disabled: true
           });
         }
+        const boardInfo = this.noval.boardRefSummary ? this.noval.boardRefSummary(card) : null;
+        const bn = boardInfo ? boardInfo.notes : 0;
+        if (this.noval.boardRefsReady && !this.noval.boardRefsReady()) {
+          items.push({ title: "\u753B\u5E03\u5F15\u7528\u7EDF\u8BA1\u51C6\u5907\u4E2D\u2026", icon: "corner-down-right", disabled: true });
+        } else if (bn) {
+          items.push({
+            title: "\u88AB " + bn + " \u5F20\u753B\u5E03\u5F15\u7528\u2026",
+            icon: "corner-down-right",
+            onClick: () => new NovalBundle2.RefListModal(this.app, boardInfo, (r) => this.openBoardRef(r.path)).open()
+          });
+        } else {
+          items.push({ title: "\u8FD8\u6CA1\u6709\u753B\u5E03\u5F15\u7528\u8FD9\u5F20\u5361\u7247", icon: "corner-down-right", disabled: true });
+        }
         items.push({
           title: "\u5728\u6587\u4EF6\u4E2D\u5B9A\u4F4D",
           icon: "file-search",
@@ -21355,10 +21556,27 @@ var require_noval_notes = __commonJS({
           view.editor.focus();
         }
       }
+      async openBoardRef(path) {
+        const file = this.app.vault.getAbstractFileByPath(String(path || ""));
+        if (!(file instanceof TFile)) {
+          new Notice2("\u8FD9\u5F20\u753B\u5E03\u627E\u4E0D\u5230\u4E86");
+          return;
+        }
+        const leaf = this.app.workspace.getLeaf(true);
+        if (!leaf || typeof leaf.openFile !== "function") {
+          new Notice2("\u6253\u4E0D\u5F00\u8FD9\u5F20\u753B\u5E03");
+          return;
+        }
+        await leaf.openFile(file);
+      }
       confirmDelete(card) {
         const info = this.noval.refSummary ? this.noval.refSummary(card) : null;
         const n = info ? info.notes : 0;
-        const detail = n ? "\u8FD9\u5F20\u5361\u8FD8\u88AB " + n + " \u7BC7\u7B14\u8BB0\u5F15\u7528\uFF0C\u5220\u9664\u540E\u8FD9\u4E9B\u5F15\u7528\u4F1A\u5931\u6548\u3002" : "";
+        let detail = n ? "\u8FD9\u5F20\u5361\u8FD8\u88AB " + n + " \u7BC7\u7B14\u8BB0\u5F15\u7528\uFF0C\u5220\u9664\u540E\u8FD9\u4E9B\u5F15\u7528\u4F1A\u5931\u6548\u3002" : "";
+        if (this.noval.boardRefDeleteDetail) {
+          const boardDetail = this.noval.boardRefDeleteDetail(card);
+          if (boardDetail) detail += (detail ? "\n" : "") + boardDetail;
+        }
         new NovalBundle2.ConfirmModal(
           this.app,
           "\u5220\u9664\u8FD9\u6761\u5361\u7247\uFF1F",
@@ -22203,10 +22421,11 @@ var ModuleEditorModal = class extends Modal {
   }
 };
 var DeleteFilesModal = class extends Modal {
-  constructor(app, files, onConfirm) {
+  constructor(app, files, onConfirm, detail) {
     super(app);
     this.files = files || [];
     this.onConfirm = onConfirm;
+    this.detail = detail || "";
   }
   onOpen() {
     const { contentEl } = this;
@@ -22219,6 +22438,7 @@ var DeleteFilesModal = class extends Modal {
       cls: "cl-modal-hint",
       text: this.files.length > 3 ? "\u4F1A\u79FB\u5230\u7CFB\u7EDF\u56DE\u6536\u7AD9\uFF1A" + names + " \u7B49 " + this.files.length + " \u4E2A\u6587\u4EF6\u3002" : "\u4F1A\u79FB\u5230\u7CFB\u7EDF\u56DE\u6536\u7AD9\uFF1A" + names + "\u3002"
     });
+    if (this.detail) contentEl.createDiv({ cls: "cl-modal-hint", text: this.detail });
     const foot = contentEl.createDiv({ cls: "cl-modalfoot" });
     const cancel = foot.createEl("button", { cls: "cl-btn", text: "\u53D6\u6D88" });
     cancel.onclick = () => this.close();
@@ -23269,6 +23489,7 @@ var NovalView = class extends ItemView {
     this.notes = null;
     this._navSyncTimer = null;
     this._cardNavTimer = null;
+    this._boardRefTimer = null;
     this._navExpanded = /* @__PURE__ */ new Set();
   }
   getViewType() {
@@ -23316,6 +23537,22 @@ var NovalView = class extends ItemView {
     this.registerEvent(this.app.vault.on("create", (file) => syncCardNavSoon(file)));
     this.registerEvent(this.app.vault.on("delete", (file) => syncCardNavSoon(file)));
     this.registerEvent(this.app.vault.on("rename", (file, oldPath) => syncCardNavSoon(file, oldPath)));
+    const isBoardFile = (file) => !!file && String(file.extension || "").toLowerCase() === "noval";
+    const onBoardFileChanged = (file) => {
+      if (!isBoardFile(file)) return;
+      if (this._boardRefTimer) window.clearTimeout(this._boardRefTimer);
+      this._boardRefTimer = window.setTimeout(() => {
+        this._boardRefTimer = null;
+        const notes = this.plugin.childPlugins && this.plugin.childPlugins[NOTES_ID];
+        if (!notes || typeof notes.refreshBoardRefs !== "function") return;
+        notes.refreshBoardRefs().then(() => this.onBoardRefsChanged()).catch(() => {
+        });
+      }, 400);
+    };
+    this.registerEvent(this.app.vault.on("create", (file) => onBoardFileChanged(file)));
+    this.registerEvent(this.app.vault.on("modify", (file) => onBoardFileChanged(file)));
+    this.registerEvent(this.app.vault.on("delete", (file) => onBoardFileChanged(file)));
+    this.registerEvent(this.app.vault.on("rename", (file) => onBoardFileChanged(file)));
     this.registerDomEvent(this.containerEl, "keydown", (event) => {
       if (!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey) return;
       if (String(event.key || "").toLowerCase() !== "k") return;
@@ -24238,6 +24475,14 @@ var NovalView = class extends ItemView {
   // 删除收集箱条目：笔记和附件都移入系统回收站，可随时恢复
   deleteFiles(files, onDone) {
     if (!files || !files.length) return;
+    const notes = this.plugin.childPlugins && this.plugin.childPlugins[NOTES_ID];
+    let boardDetail = "";
+    if (notes && notes.boardRefDeleteDetail) {
+      try {
+        boardDetail = notes.boardRefDeleteDetail(files);
+      } catch (e) {
+      }
+    }
     new DeleteFilesModal(this.app, files, async () => {
       let done = 0;
       for (const file of files) {
@@ -24260,13 +24505,28 @@ var NovalView = class extends ItemView {
       new Notice("\u5DF2\u5220\u9664 " + done + " \u4E2A\u6587\u4EF6\uFF0C\u53EF\u5728\u56DE\u6536\u7AD9\u6062\u590D");
       if (typeof onDone === "function") onDone(done);
       else this.render();
-    }).open();
+    }, boardDetail).open();
   }
   showFileMenu(event, file) {
     const menu = new Menu();
     menu.addItem(
       (item) => item.setTitle("\u91CD\u547D\u540D\u2026").setIcon("pencil").onClick(() => this.promptRenameFile(file, "\u91CD\u547D\u540D\u7B14\u8BB0"))
     );
+    const notes = this.plugin.childPlugins && this.plugin.childPlugins[NOTES_ID];
+    const boardInfo = notes && notes.boardRefSummary ? notes.boardRefSummary(file) : null;
+    const bn = boardInfo ? boardInfo.notes : 0;
+    if (notes && notes.boardRefsReady && !notes.boardRefsReady()) {
+      menu.addItem((item) => item.setTitle("\u753B\u5E03\u5F15\u7528\u7EDF\u8BA1\u51C6\u5907\u4E2D\u2026").setIcon("corner-down-right").setDisabled(true));
+    } else if (bn) {
+      menu.addItem((item) => item.setTitle("\u88AB " + bn + " \u5F20\u753B\u5E03\u5F15\u7528\u2026").setIcon("corner-down-right").onClick(() => {
+        new NovalBundle.RefListModal(this.app, boardInfo, (r) => {
+          const target = this.app.vault.getAbstractFileByPath(String(r.path || ""));
+          if (target) void this.app.workspace.getLeaf(true).openFile(target);
+        }).open();
+      }));
+    } else {
+      menu.addItem((item) => item.setTitle("\u8FD8\u6CA1\u6709\u753B\u5E03\u5F15\u7528\u8FD9\u4E2A\u6587\u4EF6").setIcon("corner-down-right").setDisabled(true));
+    }
     menu.addSeparator();
     menu.addItem(
       (item) => item.setTitle("\u5220\u9664").setIcon("trash-2").onClick(() => this.deleteFiles([file]))
@@ -24465,6 +24725,19 @@ var NovalView = class extends ItemView {
     }
     this.refresh();
   }
+  /** 重绘模块页，并保住滚动位置（标记变了不该把用户弹回顶部） */
+  refreshModulePage() {
+    const scroller = this.contentEl.querySelector(".cl-scroll");
+    const top = scroller ? scroller.scrollTop : 0;
+    this.refresh();
+    const next = this.contentEl.querySelector(".cl-scroll");
+    if (next && top) next.scrollTop = top;
+  }
+  /** 画布引用索引更新了：只有模块页画了标记，别的页不用重绘 */
+  onBoardRefsChanged() {
+    if (this.active === "home" || this.active === "inbox" || this.active === "canvas" || this.active === "notes") return;
+    this.refreshModulePage();
+  }
   go(id) {
     if (this.active === "canvas" && id !== "canvas") this.destroyGallery();
     if (this.active === "notes" && id !== "notes") this.destroyNotes();
@@ -24639,7 +24912,7 @@ var NovalView = class extends ItemView {
       const nodes = Array.isArray(data.nodes) ? data.nodes : [];
       const edges = Array.isArray(data.edges) ? data.edges : [];
       const first = nodes.find((n) => n && n.type === "text" && n.text);
-      const preview = first ? String(first.text).replace(/\s+/g, " ").slice(0, 26) : "\u7A7A\u767D\u767D\u677F";
+      const preview = first ? String(first.text).replace(/\s+/g, " ").slice(0, 26) : "\u7A7A\u767D\u753B\u5E03";
       return {
         nodes: nodes.length,
         edges: edges.length,
@@ -25846,6 +26119,32 @@ var NovalView = class extends ItemView {
       }
       return (value >= 10 ? Math.round(value) : value.toFixed(1).replace(/\.0$/, "")) + " " + units[i];
     };
+    const notesPlugin = this.plugin.childPlugins && this.plugin.childPlugins[NOTES_ID];
+    const boardRefOf = (file) => {
+      if (!notesPlugin || typeof notesPlugin.boardRefSummary !== "function") return null;
+      try {
+        return notesPlugin.boardRefSummary(file);
+      } catch (e) {
+        return null;
+      }
+    };
+    const paintBoardDot = (parent, file, cls) => {
+      const info = boardRefOf(file);
+      if (!info || !info.notes) return null;
+      const dot = parent.createDiv({ cls });
+      const names = info.names || [];
+      const lines = ["\u88AB " + info.notes + " \u5F20\u753B\u5E03\u5F15\u7528" + (info.places > info.notes ? " \xB7 \u5171 " + info.places + " \u5904" : "")];
+      for (const nm of names.slice(0, 8)) lines.push("\xB7 " + nm);
+      if (names.length > 8) lines.push("\xB7 \u2026\u8FD8\u6709 " + (names.length - 8) + " \u5F20");
+      dot.setAttribute("title", lines.join("\n"));
+      return dot;
+    };
+    if (notesPlugin && typeof notesPlugin.refreshBoardRefs === "function" && typeof notesPlugin.boardRefsReady === "function" && !notesPlugin.boardRefsReady()) {
+      Promise.resolve(notesPlugin.refreshBoardRefs()).then(() => {
+        if (this.moduleById(this.active)) this.refreshModulePage();
+      }).catch(() => {
+      });
+    }
     let mode = mod.view === "grid" ? "grid" : "list";
     let query = "";
     let searching = false;
@@ -26119,6 +26418,7 @@ var NovalView = class extends ItemView {
             text: entry.depth > 0 && entry.owner ? entry.owner.name : mod.name
           });
           row.createDiv({ cls: "cl-mdv-date", text: fmtDate(file.stat.mtime) });
+          if (!this._mdMulti) paintBoardDot(row, file, "cl-md-refdot cl-md-refdot-row");
           if (!this._mdMulti) {
             const more = row.createDiv({
               cls: "cl-mdv-more",
@@ -26183,6 +26483,7 @@ var NovalView = class extends ItemView {
             this.showFileMenu(event, file);
           };
         }
+        if (!this._mdMulti) paintBoardDot(tile, file, "cl-md-refdot");
         tile.onclick = () => {
           if (this._mdMulti) toggleSelect(file.path);
           else this.openFile(file);
