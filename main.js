@@ -25034,6 +25034,7 @@ var NovalView = class extends ItemView {
   }
   refresh() {
     if (!this.containerEl) return;
+    this.syncInboxNavCount();
     const shown = typeof this.containerEl.isShown === "function" ? this.containerEl.isShown() : this.containerEl.offsetParent !== null;
     if (!shown) {
       this._needsRefresh = true;
@@ -25138,6 +25139,23 @@ var NovalView = class extends ItemView {
     const item = this.appEl.querySelector('.cl-navitem[data-nav="canvas"]');
     if (!item) return;
     const total = this.boardCount();
+    let badge = item.querySelector(".cl-navcount");
+    if (!total) {
+      if (badge) badge.remove();
+      return;
+    }
+    if (!badge) badge = item.createDiv({ cls: "cl-navcount" });
+    const next = String(total);
+    if (badge.textContent !== next) badge.setText(next);
+  }
+  // 收件箱徽标：文件增删改名后立刻同步数字。
+  // 不能等整页 render——新建笔记会在新标签页打开，本视图此刻不可见，
+  // refresh() 只会记下 _needsRefresh 就返回，数字要等下次手动重绘才变。
+  syncInboxNavCount() {
+    if (!this.appEl) return;
+    const item = this.appEl.querySelector('.cl-navitem[data-nav="inbox"]');
+    if (!item) return;
+    const total = this.inboxFiles().length;
     let badge = item.querySelector(".cl-navcount");
     if (!total) {
       if (badge) badge.remove();
@@ -25392,6 +25410,7 @@ var NovalView = class extends ItemView {
       icon: "inbox",
       active: this.active === "inbox",
       count: this.inboxFiles().length,
+      navKey: "inbox",
       onClick: () => this.go("inbox")
     });
     this.bindDropTarget(inboxItem, "root");
@@ -25420,7 +25439,9 @@ var NovalView = class extends ItemView {
         tile: "cl-tint-" + (index >= 0 ? index % 5 : depth % 5),
         color: mod.color,
         active: this.active === key,
-        count: this.moduleNoteFiles(mod).length,
+        // 父模块显示「含子模块」的总数（自身本层 + 所有后代），与页头口径一致；
+        // 没有子模块时就是本层数量，与以前行为相同。
+        count: (children.length ? this.moduleTreeNoteFiles(mod) : this.moduleNoteFiles(mod)).length,
         depth,
         chevron: true,
         hasChildren: children.length > 0,
@@ -27343,6 +27364,7 @@ module.exports = class NovalPlugin extends Plugin {
     this.registerEvent(
       this.app.vault.on("create", (file) => {
         this.requestRefresh();
+        this.syncInboxNavCount();
         if (!file || !Array.isArray(file.children)) return;
         const path = String(file.path || "");
         if (!path) return;
@@ -27359,6 +27381,7 @@ module.exports = class NovalPlugin extends Plugin {
     this.registerEvent(
       this.app.vault.on("delete", (file) => {
         this.dropOwnership(file.path);
+        this.syncInboxNavCount();
         if (file && Array.isArray(file.children)) {
           if (this.pruneMissingModules()) this.persistSettings();
           this.refreshNavs();
@@ -27370,6 +27393,7 @@ module.exports = class NovalPlugin extends Plugin {
       this.app.vault.on("rename", (file, oldPath) => {
         this.remapOwnership(oldPath, file.path);
         this.remapModuleFolder(oldPath, file.path);
+        this.syncInboxNavCount();
         if (file && Array.isArray(file.children)) this.refreshNavs();
         this.requestRefresh();
       })

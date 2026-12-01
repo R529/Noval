@@ -5363,6 +5363,17 @@ body.theme-light .noval-view .cl-hm-note {
   right: 7px;
 }
 
+/* 卡片左上角有子模块徽标时，缩略图正文整体下移，避免首行被徽标遮住。
+   徽标 top:8px、高约 14px（底边 22px），正文原本 padding-top:10px 会撞上。
+   下移后缩略图可用高度变小，四行会溢出压到标题，故这类卡片限三行。
+   只作用于带 .has-child-note 的卡片，其余卡片排版不变。 */
+.noval-view .cl-mdv-body .cl-md-tile.has-child-note .cl-md-thumb-note {
+  padding-top: 24px;
+}
+.noval-view .cl-mdv-body .cl-md-tile.has-child-note .cl-md-snippet {
+  -webkit-line-clamp: 3;
+}
+
 /* ---------- 页脚 ---------- */
 .noval-view .cl-md-foot {
   display: flex;
@@ -5946,6 +5957,13 @@ body.theme-light .noval-view .cl-hm-note {
 
 .noval-view .cl-mdv-row + .cl-mdv-row { margin-top: 6px; }
 
+/* 带子模块徽标的行最前面多一个 grid 子项（.cl-mdv-rowmod），
+   仍是五列的话第六项会掉进隐式第二行，「···」被挤到行下方左下角。
+   这里补一列给它，其余列宽与普通行完全一致。 */
+.noval-view .cl-mdv-row.has-child-note {
+  grid-template-columns: auto 30px minmax(0, 1fr) auto 62px 26px;
+}
+
 .noval-view .cl-mdv-row:hover {
   background: var(--background-modifier-hover);
   border-color: var(--background-modifier-border-hover);
@@ -6137,6 +6155,10 @@ body.theme-light .noval-view .cl-hm-note {
   .noval-view .cl-mdv-title h1 { font-size: 26px; }
   .noval-view .cl-mdv-head { align-items: flex-start; }
   .noval-view .cl-mdv-row { grid-template-columns: 30px minmax(0, 1fr) 56px 26px; }
+  /* 窄屏下 .cl-mdv-tag 被隐藏，带徽标的行是五个子项，同样要补一列 */
+  .noval-view .cl-mdv-row.has-child-note {
+    grid-template-columns: auto 30px minmax(0, 1fr) 56px 26px;
+  }
   .noval-view .cl-mdv-tag { display: none; }
   .noval-view .cl-mdv-mods { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); }
 }
