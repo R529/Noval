@@ -72,6 +72,7 @@ var NovalNotesPanel2 = class {
     this.loadMoreIO = null;
     this._searchTimer = null;
     this._loading = false;
+    this._loadPromise = null;
     this._pending = false;
     this._outside = null;
     this.pendingFocus = null;
@@ -90,6 +91,14 @@ var NovalNotesPanel2 = class {
     this.container.addClass("qm-view");
     this.buildHead();
     this.buildBody();
+    // 重新挂载后，上一轮的列表节点和渲染游标全都作废了。
+    // 不清掉的话，数据落地时 applyCardsLoaded() 会看到「卡片没变 + 列表节点还在」，
+    // 走局部更新那条路，去已经脱离文档的旧节点里找卡片，
+    // 结果是新建的空列表一个节点都画不出来 —— 表现就是切到卡片页列表突然空白。
+    this.stopLoadMore();
+    this.currentListEl = null;
+    this.renderPlan = null;
+    this.renderCursor = 0;
     this._outside = (ev) => {
       const inPop = this.pop && this.pop.contains(ev.target);
       const onOwner = this.popOwner && this.popOwner.contains(ev.target);
@@ -254,30 +263,39 @@ var NovalNotesPanel2 = class {
   /** 数据层写入后只重读数据；能局部更新的就不整表重画 */
   async reloadCards() {
     if (!this.container) return;
-    if (this._loading) {
+    // 已经在读：等同一趟读完再返回。
+    // 以前这里直接 return，调用方会以为「数据到了」，实际列表还是空的。
+    if (this._loadPromise) {
       this._pending = true;
-      return;
+      return this._loadPromise;
     }
     if (!this.noval || typeof this.noval.readAllCards !== "function") {
       if (this.subEl) this.subEl.setText("Noval \u6CA1\u6709\u52A0\u8F7D\u6210\u529F\uFF0C\u8BF7\u67E5\u770B\u63A7\u5236\u53F0\u65E5\u5FD7\u3002");
       return;
     }
     this._loading = true;
-    let cards = [];
+    this._loadPromise = (async () => {
+      let cards = [];
+      try {
+        cards = await this.noval.readAllCards();
+      } catch (e) {
+        console.error("[noval] \u8BFB\u53D6\u5361\u7247\u5931\u8D25", e);
+        cards = [];
+      }
+      this._loading = false;
+      if (!this.container) return;
+      this.applyCardsLoaded(Array.isArray(cards) ? cards : []);
+      this.applyPendingFocus();
+      if (this.detailKey) this.renderDetail();
+      if (this.reviewEl && this.reviewEl.hasClass("show")) {
+        this.syncReviewCards();
+        this.renderReview();
+      }
+    })();
     try {
-      cards = await this.noval.readAllCards();
-    } catch (e) {
-      console.error("[noval] \u8BFB\u53D6\u5361\u7247\u5931\u8D25", e);
-      cards = [];
-    }
-    this._loading = false;
-    if (!this.container) return;
-    this.applyCardsLoaded(Array.isArray(cards) ? cards : []);
-    this.applyPendingFocus();
-    if (this.detailKey) this.renderDetail();
-    if (this.reviewEl && this.reviewEl.hasClass("show")) {
-      this.syncReviewCards();
-      this.renderReview();
+      await this._loadPromise;
+    } finally {
+      this._loadPromise = null;
     }
     if (this._pending) {
       this._pending = false;
@@ -296,6 +314,14 @@ var NovalNotesPanel2 = class {
     }
     return null;
   }
+  /** 列表节点是不是还活着：重挂载 / 清空容器之后会变成脱离文档的旧节点 */
+  listElAlive() {
+    const el = this.currentListEl;
+    if (!el || !this.listWrap) return false;
+    if (typeof el.isConnected === "boolean") return el.isConnected;
+    // 没有 isConnected（测试桩）时，退化成「是不是还挂在这个面板里」
+    return typeof this.listWrap.contains === "function" ? this.listWrap.contains(el) : true;
+  }
   /**
    * 新数据落地：卡片集合没增删、也没换顺序时，只替换内容变化的那几张卡片的 DOM。
    * 这样编辑 / 追加一条不会重建整个列表，滚动位置和已渲染批次都能保住。
@@ -311,7 +337,9 @@ var NovalNotesPanel2 = class {
     if (this.hostView && typeof this.hostView.syncCardNavCount === "function") {
       this.hostView.syncCardNavCount(cards.length);
     }
-    if (!sameOrder || !this.currentListEl || !this.renderPlan) {
+    // 局部更新的前提是「列表还在页面上」。面板重挂载过、或者容器被清空过之后，
+    // currentListEl 指向的是脱离文档的旧节点，这时候必须整表重画，否则列表会是空的。
+    if (!sameOrder || !this.listElAlive() || !this.renderPlan) {
       this.renderList();
       return;
     }
@@ -352,11 +380,34 @@ var NovalNotesPanel2 = class {
   rerender() {
     this.renderList();
   }
-  /** 首页点速记时调用：切到卡片笔记后定位到这一条。 */
-  focusCard(card) {
-    if (!card) return;
+  /** 首页点速记、笔记里的来源链接：切到卡片笔记后定位到这一条。 */
+  async focusCard(card) {
+    if (!card) return false;
     this.pendingFocus = card;
-    if (this.container && !this._loading && this.cards.length) this.applyPendingFocus();
+    if (!this.container) return false;
+    // 数据已经在内存、列表也画好了：直接定位
+    if (this.cards.length && !this._loading && this.listElAlive()) {
+      this.applyPendingFocus();
+      return !this.pendingFocus;
+    }
+    // 面板刚挂载、卡片还在读：等同一趟读完（数据落地时 reloadCards 会自己定位）
+    try {
+      await this.reloadCards();
+    } catch (e) {
+    }
+    for (let i = 0; i < 60 && this._loading; i++) {
+      await new Promise((r) => setTimeout(r, 50));
+    }
+    // 一张卡都没有：这条肯定定位不到，别让调用方以为成功了
+    if (!this.cards.length) {
+      this.pendingFocus = null;
+      return false;
+    }
+    if (!this.pendingFocus) return true;
+    // 列表节点还空着（复用了旧面板、旧节点已失效）：整表重画再定位
+    if (this.listWrap && !this.listWrap.querySelector(".qm-card")) this.renderList();
+    this.applyPendingFocus();
+    return !this.pendingFocus;
   }
   applyPendingFocus() {
     const card = this.pendingFocus;
@@ -1868,6 +1919,11 @@ var NovalNotesPanel2 = class {
         title: "AI \u6253\u6807\u7B7E",
         icon: "sparkles",
         onClick: () => openTagBar(this, cardEl, card)
+      },
+      {
+        title: "\u8F6C\u4E3A\u72EC\u7ACB\u7B14\u8BB0",
+        icon: "file-plus",
+        onClick: () => this.noval.convertCardToNote(card)
       },
       { separator: true }
     ];

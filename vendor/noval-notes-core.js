@@ -3188,6 +3188,11 @@ var CardsView = class extends ItemView2 {
           ai.openTagBar(this.aiPanel(), cardEl, card);
         }
       },
+      {
+        title: "\u8F6C\u4E3A\u72EC\u7ACB\u7B14\u8BB0",
+        icon: "file-plus",
+        onClick: () => this.plugin.convertCardToNote(card)
+      },
       { separator: true }
     ];
     if (!this.plugin.refsReady()) {
@@ -4033,6 +4038,9 @@ var QuickMemoPlugin = class extends Plugin2 {
     );
     this._lastSelection = "";
     this._lastSelectionAt = 0;
+    // 属性里的 [[卡片文件#^id]]：Obsidian 只打开文件、不按块定位，接管链接跳转
+    this.wrapOpenLinkText();
+    this.bindCardLinkMouse();
     this.registerDomEvent(document, "selectionchange", () => {
       try {
         const sel = window.getSelection();
@@ -5194,6 +5202,338 @@ var QuickMemoPlugin = class extends Plugin2 {
       card.idOnLastLine = true;
     }
     return result;
+  }
+  /* ---------------- 卡片 → 独立笔记 ----------------
+     原卡片一律保留：引用它的笔记、画布节点、红点统计都不受影响，
+     新笔记只是那一刻内容的快照，之后两边各改各的、互不同步。
+     新笔记落在库根目录 —— 插件把根目录散落的文件当收件箱，
+     所以转出来的笔记会直接出现在收件箱里，由用户自己再归到模块。 */
+  /** 标题：取卡片首行前 15 个字；首行没意义（纯标点/纯链接/空）才退化 */
+  noteTitleFromCard(card) {
+    const first =
+      String(card && card.body || "")
+        .replace(/\r\n?/g, "\n")
+        .split("\n")
+        .map((s) => s.trim())
+        .filter(Boolean)[0] || "";
+    let title = first
+      .replace(/#[^\s#\[\]()]+/g, " ")
+      .replace(/(\*\*|__|\*|_|`|~~)/g, " ")
+      .replace(/^[>\-+*]+\s*/, "")
+      .replace(/\s+/g, " ")
+      .trim();
+    title = this.noteTitleClip(title, 15);
+    if (!/[\p{L}\p{N}]/u.test(title)) {
+      const date = String(card && card.date || "");
+      const time = String(card && card.time || "").replace(":", "");
+      const stamp = /^\d{4}-\d{2}-\d{2}$/.test(date) ? date.slice(5) : "";
+      title = ["未命名", stamp, time].filter(Boolean).join(" ");
+    }
+    return this.noteFileSafe(title);
+  }
+  /** 按字符（不是字节）截断，英文尽量不截在词中间 */
+  noteTitleClip(text, limit) {
+    const chars = Array.from(String(text || ""));
+    if (!limit || chars.length <= limit) return String(text || "");
+    let cut = chars.slice(0, limit).join("");
+    if (/[A-Za-z0-9]/.test(chars[limit] || "")) {
+      const at = cut.search(/[A-Za-z0-9]+$/);
+      if (at > 0) cut = cut.slice(0, at);
+    }
+    return cut.replace(/[\s,.!?;:，。；：！？、_\-]+$/, "") || cut;
+  }
+  /** 文件名安全化：非法字符、首尾点号、Windows 保留名 */
+  noteFileSafe(name) {
+    let s = String(name || "")
+      .replace(/[\u0000-\u001F\u007F<>:"/\\|?*]/g, " ")
+      .replace(/\s+/g, " ")
+      .trim()
+      .replace(/^[.\s]+|[.\s]+$/g, "");
+    if (!s) return "";
+    if (/^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])$/i.test(s)) s = "笔记 " + s;
+    return Array.from(s).slice(0, 60).join("");
+  }
+  /** 根目录下挑一个没被占用的文件名：重名就加序号，绝不覆盖 */
+  uniqueRootNotePath(title) {
+    const base = this.noteFileSafe(title) || "未命名";
+    const taken = /* @__PURE__ */ new Set();
+    try {
+      for (const f of this.app.vault.getFiles() || []) taken.add(String(f.path).toLowerCase());
+    } catch (e) {
+    }
+    const free = (p) => !taken.has(p.toLowerCase()) && !this.app.vault.getAbstractFileByPath(p);
+    let path = base + ".md";
+    let n = 1;
+    while (!free(path)) {
+      path = base + " " + n + ".md";
+      if (++n > 999) return base + " " + Date.now() + ".md";
+    }
+    return path;
+  }
+  /**
+   * 转为独立笔记。
+   * 回链优先用块 ID（`[[文件#^id]]`），补不上 ID 才退化成文件级链接：
+   * 卡片从列表里点出来时，文件被外部改过 / 卡片已变成孤儿卡片，
+   * 定位会失败 —— 这时不拦着用户写，只把来源精确度降一级并提示去修。
+   */
+  async convertCardToNote(card) {
+    const body = String(card && card.body || "").replace(/\r\n?/g, "\n").replace(/^\n+|\n+$/g, "");
+    if (!body.trim()) {
+      new Notice2("\u8FD9\u5F20\u5361\u7247\u662F\u7A7A\u7684\uFF0C\u6CA1\u6709\u53EF\u4EE5\u8F6C\u7684\u5185\u5BB9");
+      return false;
+    }
+    const srcFile = this.app.vault.getAbstractFileByPath(String(card && card.filePath || ""));
+    if (!(srcFile instanceof TFile)) {
+      new Notice2("\u8FD9\u5F20\u5361\u7247\u6240\u5728\u7684\u7B14\u8BB0\u627E\u4E0D\u5230\u4E86\uFF0C\u5237\u65B0\u5361\u7247\u5217\u8868\u540E\u518D\u8BD5");
+      return false;
+    }
+    const hadId = !!(card.id && card.idOnLastLine);
+    const id = await this.ensureId(card);
+    const target = this.linkTarget(card);
+    const source = id ? target + "#^" + id : target;
+    const title = this.noteTitleFromCard(card);
+    const path = this.uniqueRootNotePath(title);
+    const text = '---\nsource: "[[' + source + ']]"\n---\n\n' + qmPasteText(body) + "\n";
+    let created = null;
+    try {
+      created = await this.app.vault.create(path, text);
+    } catch (e) {
+      new Notice2("\u65B0\u5EFA\u7B14\u8BB0\u5931\u8D25\uFF1A" + (e && e.message ? e.message : "\u672A\u77E5\u539F\u56E0"));
+      return false;
+    }
+    try {
+      await this.app.workspace.getLeaf("tab").openFile(created);
+    } catch (e) {
+    }
+    const name = String(created.path || path).replace(/\.md$/, "");
+    let msg = "\u5DF2\u751F\u6210\u300A" + name + "\u300B\uFF0C\u539F\u5361\u7247\u4FDD\u7559\uFF0C\u5DF2\u653E\u8FDB\u6536\u4EF6\u7BB1";
+    if (!hadId && id) msg = "\u5DF2\u4E3A\u8FD9\u6761\u5361\u7247\u8865\u4E0A\u5757 ID\uFF0C" + msg;
+    if (!id) {
+      msg =
+        "\u5DF2\u751F\u6210\u300A" + name + "\u300B\uFF0C\u4F46\u6CA1\u80FD\u5B9A\u4F4D\u5230\u8FD9\u6761\u5361\u7247\uFF0C" +
+        "\u6765\u6E90\u5148\u6307\u5230\u6574\u7BC7\u7B14\u8BB0\uFF08\u53EF\u5728\u300C\u68C0\u67E5\u5B64\u513F\u5361\u7247\u300D\u91CC\u4FEE\u590D\u540E\u518D\u8F6C\u4E00\u6B21\uFF09";
+    }
+    new Notice2(msg, 8e3);
+    return true;
+  }
+  /* ---------------- 在文件中定位 ---------------- */
+  /**
+   * 接管链接跳转。
+   *
+   * 属性面板里的 `[[卡片文件#^id]]` 是内嵌编辑器元素：它在 mousedown 阶段就
+   * preventDefault 并打开链接，浏览器不会再派发 click ——
+   * 所以在 document 上监听 click 一次都收不到（上一版就栽在这里）。
+   *
+   * 因此同一个拦截器接在两个入口上：
+   *   1) 捕获阶段抢 mousedown：属性区的点击在这里就被拿下（见 handleCardLinkMouse）；
+   *   2) 包装 workspace.openLinkText：阅读视图、程序调用、以及第 1 层没抢到的，
+   *      最终都会从这里过（见 wrapOpenLinkText）。
+   * 两处都调 openCardBlockLink，只截「目标是卡片月份文件 + 带 #^id」的链接，
+   * 其余一律原样转交，行为不变。
+   */
+  wrapOpenLinkText() {
+    const ws = this.app && this.app.workspace;
+    if (!ws || typeof ws.openLinkText !== "function") return;
+    if (ws.__novalCardLinkWrapped) return;
+    const orig = ws.openLinkText;
+    const self = this;
+    const wrapped = function (linktext, sourcePath, newLeaf, openViewState) {
+      let handled = false;
+      try {
+        // 插件内部「在编辑器里打开这条卡片」调的都是 openLinkText(ref, "")，
+        // sourcePath 为空；用户点链接时 sourcePath 是当前笔记，两者靠这个区分，
+        // 否则卡片面板里点卡片会变成原地跳回列表。
+        if (sourcePath) handled = self.openCardBlockLink(linktext, sourcePath, newLeaf);
+      } catch (e) {
+        handled = false;
+      }
+      if (handled) return Promise.resolve();
+      return orig.call(ws, linktext, sourcePath, newLeaf, openViewState);
+    };
+    ws.openLinkText = wrapped;
+    ws.__novalCardLinkWrapped = true;
+    this.register(() => {
+      if (ws.openLinkText === wrapped) {
+        ws.openLinkText = orig;
+        ws.__novalCardLinkWrapped = false;
+      }
+    });
+  }
+  /**
+   * 属性面板里的链接在 mousedown 就被内嵌编辑器接管，click 根本不会产生，
+   * 所以在捕获阶段抢在它前面。只认「属性区 + 卡片文件的 #^id」，
+   * 别的点击一律放行 —— 拦不到的情况由 openLinkText 那层兜底。
+   */
+  bindCardLinkMouse() {
+    this.registerDomEvent(document, "mousedown", (evt) => this.handleCardLinkMouse(evt), true);
+  }
+  handleCardLinkMouse(evt) {
+    if (!evt || evt.button !== 0 || evt.defaultPrevented) return;
+    const t = evt.target;
+    if (!t || typeof t.closest !== "function") return;
+    const el = t.closest("a.internal-link, a[data-href], [data-href], .metadata-link-inner, .cm-hmd-internal-link, a[href]");
+    if (!el || typeof el.closest !== "function") return;
+    // 只抢属性区；正文里的链接留给 Obsidian，免得干扰光标与文本选择
+    if (!el.closest(".metadata-container, .metadata-property")) return;
+    const linkText = this.cardLinkTextOf(el);
+    if (!linkText) return;
+    const active = this.app.workspace.getActiveFile ? this.app.workspace.getActiveFile() : null;
+    const sourcePath = active ? active.path : "";
+    const hit = this.resolveCardBlockLink(linkText, sourcePath);
+    if (!hit) return;
+    evt.preventDefault();
+    evt.stopPropagation();
+    this.openCardBlockLink(linkText, sourcePath, !!(evt.metaKey || evt.ctrlKey));
+  }
+  /** 从链接元素取回链接原文：data-href 最准，href 次之，最后退回元素文字 */
+  cardLinkTextOf(el) {
+    const data = el.getAttribute && el.getAttribute("data-href");
+    if (data) return String(data).trim();
+    let href = String((el.getAttribute && el.getAttribute("href")) || "");
+    if (href) {
+      try {
+        href = decodeURIComponent(href);
+      } catch (e) {
+      }
+      return href.trim();
+    }
+    const txt = String(el.textContent || "").trim();
+    return txt.indexOf("#^") >= 0 ? txt : "";
+  }
+  /** 同一条卡片块链接 600ms 内只打开一次：mousedown 与 openLinkText 两层入口共用 */
+  cardLinkJustOpened(hit) {
+    const now = Date.now();
+    const key = hit.dest.path + "#^" + String(hit.id || "").toLowerCase();
+    const prev = this._cardLinkGuard;
+    this._cardLinkGuard = { key, at: now };
+    return !!(prev && prev.key === key && now - prev.at < 600);
+  }
+  /**
+   * 解析 `[[文件#^id]]`，只认块引用；不是卡片文件的块引用返回 null。
+   * 链接可能写成 `2026-11#^abc`、`00-Inbox/速记/2026-11#^abc`、带 `|别名`、带 `!`。
+   */
+  resolveCardBlockLink(linktext, sourcePath) {
+    let raw = String(linktext == null ? "" : linktext).trim();
+    if (!raw) return null;
+    raw = raw.replace(/^!?\[\[/, "").replace(/\]\]$/, "");
+    const pipe = raw.indexOf("|");
+    if (pipe >= 0) raw = raw.slice(0, pipe);
+    const hash = raw.indexOf("#");
+    if (hash < 0) return null;
+    const sub = raw.slice(hash + 1).trim();
+    if (sub.charAt(0) !== "^") return null;
+    const id = sub.slice(1).trim();
+    if (!/^[A-Za-z0-9-]+$/.test(id)) return null;
+    const linkpath = raw.slice(0, hash).trim();
+    let dest = null;
+    try {
+      dest = linkpath
+        ? this.app.metadataCache.getFirstLinkpathDest(linkpath, sourcePath || "")
+        : this.app.vault.getAbstractFileByPath(sourcePath || "");
+    } catch (e) {
+      dest = null;
+    }
+    if (!(dest instanceof TFile) && linkpath) {
+      const byPath = this.app.vault.getAbstractFileByPath(linkpath);
+      if (byPath instanceof TFile) dest = byPath;
+      else {
+        const byMd = this.app.vault.getAbstractFileByPath(linkpath + ".md");
+        if (byMd instanceof TFile) dest = byMd;
+      }
+    }
+    if (!(dest instanceof TFile)) return null;
+    if (!this.isCardFilePath(dest.path)) return null;
+    return { dest, id };
+  }
+  /** 是卡片块链接就跳到卡片列表定位，返回 true；否则返回 false 交给 Obsidian */
+  openCardBlockLink(linktext, sourcePath, newLeaf) {
+    const hit = this.resolveCardBlockLink(linktext, sourcePath);
+    if (!hit) return false;
+    if (this.cardLinkJustOpened(hit)) return true;
+    this.locateCardInNotes(hit.dest.path, hit.id).catch(() => {});
+    return true;
+  }
+  /** 主视图（工作台）的 leaf；没开就开一个 */
+  async ensureNovalView() {
+    const ws = this.app.workspace;
+    const list = () => (ws.getLeavesOfType ? ws.getLeavesOfType("noval-view") || [] : []);
+    let leaf = list()[0] || null;
+    if (!leaf) {
+      try {
+        this.app.commands.executeCommandById("noval:open-noval");
+      } catch (e) {
+      }
+      // 打开视图是异步的，给它几次机会；没有就别硬等
+      for (let i = 0; i < 6 && !leaf; i++) {
+        await new Promise((r) => setTimeout(r, 80));
+        leaf = list()[0] || null;
+      }
+    }
+    if (!leaf) return null;
+    try {
+      ws.revealLeaf(leaf);
+    } catch (e) {
+    }
+    return leaf.view || null;
+  }
+  /** 在卡片数据里按「文件 + 块 ID」找这一条 */
+  async findCardForFocus(panel, filePath, id) {
+    const want = String(id || "").toLowerCase();
+    const pick = (arr) =>
+      (arr || []).find(
+        (c) => c && c.filePath === filePath && String(c.id || "").toLowerCase() === want
+      ) || null;
+    const hit = pick(panel && panel.cards);
+    if (hit) return hit;
+    let all = [];
+    try {
+      all = await this.readAllCards();
+    } catch (e) {
+      all = [];
+    }
+    const card = pick(all);
+    if (card && panel && typeof panel.reloadCards === "function") {
+      try {
+        await panel.reloadCards();
+      } catch (e) {
+      }
+    }
+    return card;
+  }
+  /**
+   * 跳到卡片笔记列表并定位到这一条。
+   *
+   * 复用工作台既有的点位逻辑，不另造一套：
+   *   主视图 go("notes") 切到卡片笔记页 → 面板 focusCard()
+   *   （清掉搜索/标签/引用筛选与日期折叠 → 补齐未渲染批次 →
+   *    平滑滚到卡片 → is-focused 高亮 + 「已定位」徽标 + Notice）。
+   * 以前这里是打开月份文件并定位行，所以点来源链接只会看到那个 md 文件。
+   */
+  async locateCardInNotes(filePath, id) {
+    const view = await this.ensureNovalView();
+    if (!view) {
+      new Notice2("\u6CA1\u80FD\u6253\u5F00 Noval\uFF0C\u8BF7\u5148\u6253\u5F00\u4E00\u6B21\u63D2\u4EF6\u4E3B\u89C6\u56FE");
+      return false;
+    }
+    try {
+      // 已经停在卡片页就别再整页重绘：重绘会让面板重新挂载一次，白白多读一遍文件
+      if (typeof view.go === "function" && view.active !== "notes") view.go("notes");
+    } catch (e) {
+    }
+    const panel = view.notes;
+    if (!panel || typeof panel.focusCard !== "function") {
+      new Notice2("\u5361\u7247\u7B14\u8BB0\u9762\u677F\u8FD8\u6CA1\u51C6\u5907\u597D\uFF0C\u8BF7\u518D\u70B9\u4E00\u6B21\u94FE\u63A5");
+      return false;
+    }
+    const card = await this.findCardForFocus(panel, filePath, id);
+    if (!card) {
+      new Notice2(
+        "\u5361\u7247\u5217\u8868\u91CC\u6CA1\u6709\u627E\u5230\u8FD9\u6761\u5361\u7247\uFF0C\u53EF\u80FD\u5DF2\u88AB\u5220\u9664\u6216\u6539\u8FC7\u683C\u5F0F"
+      );
+      return false;
+    }
+    const done = await panel.focusCard(card);
+    return done !== false;
   }
   /* ---------------- 改 ---------------- */
   /**
