@@ -6,6 +6,28 @@
 [![Version](https://img.shields.io/badge/version-0.9.5-blue)](https://github.com/R529/Noval/releases)
 [![Desktop only](https://img.shields.io/badge/platform-desktop-lightgrey)](#)
 
+## 界面预览
+
+**工作台首页**
+
+![工作台首页](images/01-home.jpg)
+
+**画布集：文件夹分组、收藏、缩略图预览**
+
+![画布集](images/02-gallery.png)
+
+**模块页：一个文件夹就是一个模块**
+
+![模块页](images/03-module.png)
+
+**速记卡片：想到就记，按月回看**
+
+![速记卡片](images/04-cards.jpg)
+
+**画布：节点、语义连线与 AI 问答**
+
+![画布](images/05-canvas.jpg)
+
 ## 它能做什么
 
 ### 1. 工作台模块视图
@@ -38,79 +60,9 @@
 
 ## 安装
 
-### 从社区插件市场（上架后）
 设置 → 第三方插件 → 浏览 → 搜索 **Noval** → 安装并启用。
 
-### 手动安装
-1. 到 [Releases](https://github.com/R529/Noval/releases) 下载最新版的 `main.js`、`manifest.json`、`styles.css`。
-2. 在你的库目录下创建文件夹 `.obsidian/plugins/noval/`，把三个文件放进去。
-3. 设置 → 第三方插件 → 刷新 → 启用 **Noval**。
-
-### 用 BRAT 安装
-1. 安装 [BRAT](https://github.com/TfTHacker/obsidian42-brat)。
-2. BRAT → Add Beta plugin → 填入 `R529/Noval` → Add Plugin。
-
-## 命令与快捷键
-
-| 命令 | 默认快捷键 | 说明 |
-| --- | --- | --- |
-| 打开 Noval | — | 打开工作台视图（左侧栏有图标） |
-| 打开 Noval（专注模式） | — | 隐藏侧栏，沉浸浏览 |
-| 切换 Noval 专注模式 | — | 开 / 关专注模式 |
-| 切换 Noval 侧栏 | — | 折叠 / 展开左侧模块导航 |
-| 打开卡片笔记 | — | 工作台 → 速记卡片页 |
-| 快速记一条（Noval） | — | 工作台内唤起速记 |
-| 打开 Noval 画布集 | — | 工作台 → 画布集页 |
-| 快速记一条 | `Ctrl/Cmd + J` | 任意位置弹速记窗 |
-| 把选中的内容存为卡片 | `Ctrl/Cmd + Shift + C` | 编辑器选区存卡 |
-| 插入卡片（引用或全文） | `Ctrl/Cmd + Shift + K` | 在笔记里插入已有卡片 |
-| 打开卡片视图 | — | 打开速记卡片侧栏视图 |
-
-> 所有快捷键都可在 设置 → 快捷键 里搜索 `Noval` 自行修改。
-
-## 本地构建与开发
-
-```bash
-# 1. 准备 esbuild（任选其一）
-npm install --save-dev esbuild
-# 或指定已有 esbuild 可执行文件：ESBUILD=/path/to/esbuild
-
-# 2. 打包（生成 dist/main.js、dist/styles.css、dist/manifest.json、dist/versions.json，
-#    并把同名的三个发布资产自动同步到仓库根目录）
-node build/build.js
-
-# 3. 本地验证（不启动 Obsidian，仅校验 bundle 能加载）
-node build/verify.js
-
-# 4. 发布前体检（版本号、产物、源码指纹、敏感信息是否一致）
-node build/check.js
-```
-
-把 `dist/` 里的三个文件拷到 `.obsidian/plugins/noval/` 即可在 Obsidian 里加载测试；
-也可以用 `OBSIDIAN_PLUGIN_DIR=<vault>/.obsidian/plugins/noval node build/install.js` 同步。
-
-> **改功能只改 `src/`、`vendor/`、`build/*.css`，不要直接改 `main.js` 或 `styles.css`。**
-> 这两个是打包产物，直接改会在下次 `node build/build.js` 时被覆盖。
-
-### 目录结构
-
-```
-Noval/
-├── dist/                # 构建产物（发布到 Release 的三个文件在这里）
-│   ├── main.js
-│   ├── manifest.json
-│   ├── styles.css
-│   └── versions.json
-├── src/                 # 工作台宿主源码
-│   ├── main.js
-│   ├── noval-gallery.js
-│   └── noval-notes.js
-├── vendor/              # 内置的速记卡片 / 画布集模块（打包时并入）
-│   ├── noval-notes-core.js
-│   └── noval-board-core.js
-├── build/               # 构建与验证脚本、分段样式
-└── manifest.json (in dist)
-```
+需要从源码手动安装的话，到 [Releases](https://github.com/R529/Noval/releases) 下载最新版的 `main.js`、`manifest.json`、`styles.css`，放进库目录下的 `.obsidian/plugins/noval/`，再到设置里刷新并启用。
 
 ## 说明
 
