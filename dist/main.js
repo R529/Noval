@@ -27253,7 +27253,6 @@ module.exports = class NovalPlugin extends Plugin {
       }
     }
     if (this.syncModulesFromVault()) settingsDirty = true;
-    if (this.pruneMissingModules()) settingsDirty = true;
     if (settingsDirty) await this.persistSettings();
     this.requestRefresh = debounce(() => this.refreshAll(), 700, true);
     this.registerView(VIEW_TYPE, (leaf) => new NovalView(leaf, this));
@@ -27356,6 +27355,13 @@ module.exports = class NovalPlugin extends Plugin {
     this.app.workspace.onLayoutReady(() => wbNormalizeTree(document.body));
     this.app.workspace.onLayoutReady(() => this.closeLegacyViews());
     this.app.workspace.onLayoutReady(() => this.migrateBoardExtension());
+    this.app.workspace.onLayoutReady(() => {
+      let dirty = false;
+      if (this.syncModulesFromVault()) dirty = true;
+      if (this.pruneMissingModules()) dirty = true;
+      if (dirty) this.persistSettings();
+      this.refreshAll();
+    });
     this.registerEvent(
       this.app.workspace.on("layout-change", () => this.syncNovalSidebarState())
     );
@@ -27364,7 +27370,7 @@ module.exports = class NovalPlugin extends Plugin {
     this.registerEvent(
       this.app.vault.on("create", (file) => {
         this.requestRefresh();
-        this.syncInboxNavCount();
+        this.syncInboxNavCounts();
         if (!file || !Array.isArray(file.children)) return;
         const path = String(file.path || "");
         if (!path) return;
@@ -27381,7 +27387,7 @@ module.exports = class NovalPlugin extends Plugin {
     this.registerEvent(
       this.app.vault.on("delete", (file) => {
         this.dropOwnership(file.path);
-        this.syncInboxNavCount();
+        this.syncInboxNavCounts();
         if (file && Array.isArray(file.children)) {
           if (this.pruneMissingModules()) this.persistSettings();
           this.refreshNavs();
@@ -27393,7 +27399,7 @@ module.exports = class NovalPlugin extends Plugin {
       this.app.vault.on("rename", (file, oldPath) => {
         this.remapOwnership(oldPath, file.path);
         this.remapModuleFolder(oldPath, file.path);
-        this.syncInboxNavCount();
+        this.syncInboxNavCounts();
         if (file && Array.isArray(file.children)) this.refreshNavs();
         this.requestRefresh();
       })
@@ -27803,10 +27809,15 @@ module.exports = class NovalPlugin extends Plugin {
   /* 模块只认文件树：模块 = 文件夹，文件夹不在了，这条配置就没有意义。
    * 首次安装、升级旧配置都会走到这里，保证导航里不会出现点不进去的空模块。 */
   pruneMissingModules() {
+    const root = this.app.vault.getRoot && this.app.vault.getRoot();
+    const topPaths = new Set(
+      (root && Array.isArray(root.children) ? root.children : []).map((child) => String(child.path || ""))
+    );
     const before = (this.settings.modules || []).length;
     this.settings.modules = (this.settings.modules || []).filter((mod) => {
       const folder = moduleFolderOf(mod);
       if (!folder) return true;
+      if (topPaths.has(folder)) return true;
       return Boolean(this.app.vault.getAbstractFileByPath(folder));
     });
     return this.settings.modules.length !== before;
@@ -27837,6 +27848,13 @@ module.exports = class NovalPlugin extends Plugin {
   refreshNavs() {
     this.app.workspace.getLeavesOfType(VIEW_TYPE).forEach((leaf) => {
       if (leaf.view && typeof leaf.view.refreshNav === "function") leaf.view.refreshNav();
+    });
+  }
+  // 收件箱计数同理：syncInboxNavCount 是视图方法，插件的事件回调里
+  // 必须逐个 leaf 转调，直接在插件上调用会抛「不是函数」。
+  syncInboxNavCounts() {
+    this.app.workspace.getLeavesOfType(VIEW_TYPE).forEach((leaf) => {
+      if (leaf.view && typeof leaf.view.syncInboxNavCount === "function") leaf.view.syncInboxNavCount();
     });
   }
   async activateView(forceFocus) {
