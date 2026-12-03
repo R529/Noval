@@ -984,16 +984,6 @@ body.theme-dark {
   margin-bottom: 12px;
 }
 
-/* ---------------- 专注模式 ---------------- */
-/* 右侧栏保留，方便同屏使用 Noval / Claudian */
-body.noval-focus .workspace-ribbon,
-body.noval-focus .workspace-split.mod-left-split,
-body.noval-focus .workspace-tab-header-container,
-body.noval-focus .status-bar,
-body.noval-focus .workspace-leaf-resize-handle {
-  display: none !important;
-}
-
 /* ---------------- 窄窗口 ---------------- */
 /* 注意：导航宽度不要用窗口媒体查询。侧栏展开时窗口不变、视图变窄，
    窗口查询会误判；导航宽度统一由 JS 量视图宽度后挂 is-compact / is-mini 控制。 */
@@ -2413,7 +2403,7 @@ body.noval-focus .workspace-leaf-resize-handle {
 .noval-view .cl-hm-page {
   position: relative;
   min-height: 100%;
-  padding: 24px 26px 30px;
+  padding: 16px 26px 4px;
   overflow: hidden;
   container-type: inline-size;
   font-family: inherit;
@@ -2466,58 +2456,6 @@ body.noval-focus .workspace-leaf-resize-handle {
   z-index: 1;
 }
 
-/* 顶栏 · 植物线描装饰 */
-.noval-view .cl-hm-top {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  height: 44px;
-  margin-bottom: 12px;
-}
-
-.noval-view .cl-hm-branch { display: flex; flex: none; color: #7fa268; }
-.noval-view .cl-hm-branch svg { display: block; width: 52px; height: 30px; }
-
-.noval-view .cl-hm-topmid {
-  flex: 1;
-  min-width: 0;
-  text-align: center;
-  font-size: 9px;
-  letter-spacing: 0.2em;
-  color: var(--hm-faint);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.noval-view .cl-hm-topclk { flex: none; text-align: right; line-height: 1.15; }
-
-.noval-view .cl-hm-topclk b {
-  display: block;
-  font-size: 14px;
-  font-weight: 700;
-  letter-spacing: 0.02em;
-  font-variant-numeric: tabular-nums;
-}
-
-.noval-view .cl-hm-topclk span { font-size: 9px; letter-spacing: 0.08em; color: var(--hm-faint); }
-
-.noval-view .cl-hm-topgear {
-  width: 26px;
-  height: 26px;
-  border-radius: 8px;
-  display: grid;
-  place-items: center;
-  flex: none;
-  color: var(--hm-faint);
-  opacity: 0.55;
-  cursor: pointer;
-  transition: opacity 0.15s ease, background 0.15s ease, color 0.15s ease;
-}
-
-.noval-view .cl-hm-topgear:hover { opacity: 1; color: var(--hm-text); background: var(--hm-panel); }
-.noval-view .cl-hm-topgear svg { width: 14px; height: 14px; stroke: currentColor; fill: none; stroke-width: 2; }
-
 /* Bento */
 .noval-view .cl-hm-bento {
   display: grid;
@@ -2552,6 +2490,21 @@ body.noval-focus .workspace-leaf-resize-handle {
 .noval-view .cl-hm-s3 { grid-column: span 3; }
 .noval-view .cl-hm-s6 { grid-column: span 6; }
 .noval-view .cl-hm-s7 { grid-column: span 7; }
+
+/* 第一排：待办 / 笔记活动 / 收件箱。比例 382:370:220 不是 12 的整数倍，
+   所以这一排自带三栏栅格，跟外层 bento 的 gap 保持一致。 */
+.noval-view .cl-hm-row1 {
+  grid-column: span 12;
+  display: grid;
+  grid-template-columns: 382fr 370fr 220fr;
+  gap: inherit;
+  min-width: 0;
+}
+.noval-view .cl-hm-row1 > .cl-hm-card {
+  grid-column: auto;
+  min-width: 0;
+  height: 100%;
+}
 
 .noval-view .cl-hm-head { display: flex; align-items: center; gap: 8px; margin-bottom: 14px; }
 .noval-view .cl-hm-title { font-size: 12px; font-weight: 650; letter-spacing: 0.01em; }
@@ -3034,6 +2987,42 @@ body.noval-focus .workspace-leaf-resize-handle {
 /* 白板封面 */
 .noval-view .cl-hm-boards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
 
+/* 第三排与「速记」并排：行高由速记卡决定（263），画布卡内容只有 195，
+   让缩略图组在标题与底边之间垂直居中，别在卡片底部压出一大片空白。 */
+.noval-view .cl-hm-card.cl-hm-s7 { display: flex; flex-direction: column; padding: 12px 14px; min-height: 0; overflow: hidden; }
+.noval-view .cl-hm-s7 > .cl-hm-head { flex: 0 0 auto; margin-bottom: 6px; }
+/* 四列两排：最多 8 块，一次看全；缩略图 62 高保持原来的 2:1 比例不变形。 */
+.noval-view .cl-hm-s7 > .cl-hm-boards { margin-top: auto; margin-bottom: auto; gap: 7px; align-items: start; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.noval-view .cl-hm-s7 .cl-hm-board { border-radius: 9px; }
+.noval-view .cl-hm-s7 .cl-hm-art { aspect-ratio: auto; height: 62px; }
+.noval-view .cl-hm-s7 .cl-hm-badge { top: 5px; left: 5px; font-size: 7px; padding: 1px 4px; border-radius: 999px; }
+.noval-view .cl-hm-s7 .cl-hm-boardinfo { left: 7px; right: 7px; bottom: 5px; }
+.noval-view .cl-hm-s7 .cl-hm-boardname { font-size: 9.5px; }
+.noval-view .cl-hm-s7 .cl-hm-boardmeta { font-size: 7.5px; margin-top: 0; }
+
+/* 第二排「继续 / 模块脉搏」：只收内边距与卡片内留白，列数、字号、行数一律不动，
+   目的是让三排能装进一屏，同时保证「篇 / 进行中」那一行不换行。 */
+.noval-view .cl-hm-card.cl-hm-s6 { padding: 14px 16px; }
+.noval-view .cl-hm-s6 > .cl-hm-head { margin-bottom: 10px; }
+.noval-view .cl-hm-s6 .cl-hm-resumes,
+.noval-view .cl-hm-s6 .cl-hm-mods { gap: 8px; }
+.noval-view .cl-hm-s6 .cl-hm-file { padding: 10px 11px 9px; border-radius: 12px; }
+.noval-view .cl-hm-s6 .cl-hm-mod { padding: 9px 10px 8px; border-radius: 12px; }
+
+/* 第三排「速记」：同样只收内边距，两条卡片仍完整显示 */
+.noval-view .cl-hm-card.cl-hm-s5 { padding: 12px 14px; display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
+.noval-view .cl-hm-s5 > .cl-hm-head { flex: 0 0 auto; margin-bottom: 5px; }
+.noval-view .cl-hm-s5 .cl-hm-notes { flex: 1 1 auto; min-height: 0; gap: 5px; overflow: hidden; justify-content: center; }
+/* 高度偏紧时先把正文收成一行，保住三条；再不够才由脚本减条数。 */
+.noval-view .cl-hm-s5 .cl-hm-notes.is-tight .cl-hm-notetext { -webkit-line-clamp: 1; }
+/* 每条保持自然高度（日期行 + 两行正文），条数由 fitHomeNotes 按剩余空间决定，
+   绝不压缩单条高度，所以不会出现半截文字。 */
+.noval-view .cl-hm-s5 .cl-hm-note { flex: 0 0 auto; padding: 6px 10px 6px 11px; border-radius: 10px; }
+.noval-view .cl-hm-s5 .cl-hm-note::before { font-size: 19px; left: 4px; top: -2px; }
+.noval-view .cl-hm-s5 .cl-hm-notedate { font-size: 9px; line-height: 1.25; }
+.noval-view .cl-hm-s5 .cl-hm-notetag { font-size: 9px; line-height: 1.25; }
+.noval-view .cl-hm-s5 .cl-hm-notetext { margin-top: 1px; font-size: 11.5px; line-height: 1.45; }
+
 .noval-view .cl-hm-board {
   position: relative;
   cursor: pointer;
@@ -3118,7 +3107,8 @@ body.noval-focus .workspace-leaf-resize-handle {
   font-family: Georgia, serif;
 }
 
-.noval-view .cl-hm-notedate { font-size: 9.5px; color: var(--hm-faint); font-variant-numeric: tabular-nums; letter-spacing: 0.03em; }
+.noval-view .cl-hm-notemeta { display: flex; align-items: baseline; gap: 8px; }
+.noval-view .cl-hm-notedate { flex: 0 0 auto; font-size: 9.5px; color: var(--hm-faint); font-variant-numeric: tabular-nums; letter-spacing: 0.03em; }
 
 .noval-view .cl-hm-notetext {
   margin-top: 4px;
@@ -3131,7 +3121,7 @@ body.noval-focus .workspace-leaf-resize-handle {
   overflow: hidden;
 }
 
-.noval-view .cl-hm-notetag { margin-top: 7px; display: inline-flex; font-size: 9.5px; color: var(--hm-violet); }
+.noval-view .cl-hm-notetag { margin-left: auto; display: inline-flex; font-size: 9.5px; color: var(--hm-violet); }
 
 .noval-view .cl-hm-empty {
   padding: 12px 2px;
@@ -3141,7 +3131,7 @@ body.noval-focus .workspace-leaf-resize-handle {
 }
 
 .noval-view .cl-hm-foot {
-  margin-top: 14px;
+  margin-top: 4px;
   text-align: center;
   font-size: 9.5px;
   color: var(--hm-faint);
@@ -3197,13 +3187,16 @@ body.noval-focus .workspace-leaf-resize-handle {
   .noval-view .cl-hm-s7 {
     grid-column: span 12;
   }
+  .noval-view .cl-hm-row1 { grid-template-columns: 1fr; }
+  .noval-view .cl-hm-row1 > .cl-hm-card { height: auto; }
 }
 
 @container (max-width: 620px) {
   .noval-view .cl-hm-resumes { grid-template-columns: 1fr; }
   .noval-view .cl-hm-mods { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .noval-view .cl-hm-boards { grid-template-columns: 1fr 1fr; }
-  .noval-view .cl-hm-board:nth-child(3) { display: none; }
+  /* 窄屏回到两列两排，只放前四张，避免四列挤成一条 */
+  .noval-view .cl-hm-s7 > .cl-hm-boards { grid-template-columns: 1fr 1fr; }
+  .noval-view .cl-hm-s7 .cl-hm-board:nth-child(n+5) { display: none; }
   .noval-view .cl-hm-hello { font-size: 26px; }
 }
 
@@ -3218,25 +3211,32 @@ body.noval-focus .workspace-leaf-resize-handle {
 @container (min-width: 901px) {
   .noval-view .cl-hm-page {
     box-sizing: border-box;
+    /* 高度锁定为可视区：内容再也不会把页面撑高，宽屏下永远不出现滚动条。
+       剩余空间全部交给 bento，再由第三排（速记 / 最近画布）吃掉。 */
     height: 100%;
     min-height: 0;
+    max-height: 100%;
     display: flex;
     flex-direction: column;
     padding: 12px 18px 8px;
   }
 
-  .noval-view .cl-hm-topbot { height: 40px; margin-bottom: 9px; }
-  .noval-view .cl-hm-branch svg { width: 46px; height: 26px; }
+  /* 顶部一栏：宽屏下 61px 高（斜纹 44 / 圆环 52 取高者 + 上留白 9） */
+  .noval-view .cl-hm-hd { flex: 0 0 auto; }
 
   .noval-view .cl-hm-bento {
+    /* 前两排固定，第三排吃掉窗口剩余高度；下限 0 表示宁愿卡片内部收紧，
+       也绝不让 bento 比页面高（那是滚动条的唯一来源）。 */
     flex: 1 1 auto;
     min-height: 0;
-    grid-template-rows: 1.16fr 0.96fr 0.92fr;
+    grid-template-rows: 246px 260px minmax(0, 1fr);
+    grid-auto-rows: 284px;
+    align-content: start;
     gap: 11px;
   }
 
-  .noval-view .cl-hm-card { min-height: 0; padding: 12px 13px; }
-  .noval-view .cl-hm-head { margin-bottom: 8px; }
+  .noval-view .cl-hm-card { min-height: 0; padding: 18px 19px; }
+  .noval-view .cl-hm-head { margin-bottom: 14px; }
 
   /* hero */
   .noval-view .cl-hm-hero { min-height: 0; padding: 12px 14px 11px; }
@@ -3247,13 +3247,69 @@ body.noval-focus .workspace-leaf-resize-handle {
 
   /* 本周节奏 */
   .noval-view .cl-hm-wktop { margin: 0 0 7px; }
-  .noval-view .cl-hm-wknum strong { font-size: 24px; }
-  .noval-view .cl-hm-wkchart { margin-bottom: 6px; }
-  .noval-view .cl-hm-wkchart svg { height: 46px; }
+  .noval-view .cl-hm-wknum strong { font-size: 26px; }
+  .noval-view .cl-hm-wkchart { margin-top: 6px; margin-bottom: 6px; }
+  .noval-view .cl-hm-wkchart svg { height: 104px; }
+  /* 今天没动笔时底部多一条「去速记一条」提示，柱状图收回一点，保证不顶出卡片 */
+  .noval-view .cl-hm-pane.has-nudge .cl-hm-wkchart svg { height: 80px; }
   .noval-view .cl-hm-wklabels { margin-top: 2px; font-size: 9px; }
   .noval-view .cl-hm-wkfoot { padding-top: 6px; font-size: 10px; }
   .noval-view .cl-hm-wkprog .bar { width: 46px; }
   .noval-view .cl-hm-wknudge { margin-top: 6px; padding: 4px 8px; font-size: 9.5px; }
+
+  /* 待办：标题行与输入框整体上提 6px（18 → 12），顶端仍留 12px 呼吸位，
+     空状态在列表区居中，跟着上移 3px，与上方输入框的间距不变。 */
+  .noval-view .cl-hm-row1 > .cl-hm-todo { padding-top: 12px; }
+
+  /* 第一排收窄后：笔记活动 370，内边距 19→15，内部字号与柱高等比缩一档 */
+  .noval-view .cl-hm-row1 > .cl-hm-week { padding: 14px 15px; }
+  .noval-view .cl-hm-row1 > .cl-hm-week .cl-hm-title { font-size: 11.5px; }
+  .noval-view .cl-hm-row1 > .cl-hm-week .cl-hm-wknum strong { font-size: 25px; }
+  /* 柱高与间距按实测收：原来 96 高时面板比卡片高 7px，底行被顶到贴边。
+     现在柱 82、上下各 4，标签与底行的间距也各收 1~2px，底部留出约 12px 呼吸位。 */
+  .noval-view .cl-hm-row1 > .cl-hm-week .cl-hm-wkchart { margin-top: 4px; margin-bottom: 3px; }
+  .noval-view .cl-hm-row1 > .cl-hm-week .cl-hm-wkchart svg { height: 82px; }
+  /* 今天还没动笔时多一条提示（约 22px），柱图相应再让 22px，提示与底行都不出卡片 */
+  .noval-view .cl-hm-row1 > .cl-hm-week .cl-hm-pane.has-nudge .cl-hm-wkchart svg { height: 60px; }
+  .noval-view .cl-hm-row1 > .cl-hm-week .cl-hm-wknudge { margin-top: 4px; font-size: 9px; padding: 3px 8px; }
+  .noval-view .cl-hm-row1 > .cl-hm-week .cl-hm-wklabels { margin-top: 1px; font-size: 8.5px; }
+  /* 底行不要贴着虚线：留 5px 让文字离开分隔线，同时下沿还剩 13px，不会顶到底边 */
+  .noval-view .cl-hm-row1 > .cl-hm-week .cl-hm-wkfoot { padding-top: 5px; font-size: 9.5px; }
+  /* 卡片下沿还有一段空位：让面板撑满，底部那排（今日已编辑 / 本周活跃、近 21 周）
+     贴到卡片底边，两个视图的底行就落在同一基线上，不再吊在半空。 */
+  .noval-view .cl-hm-row1 > .cl-hm-week .cl-hm-pane.is-on {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 auto;
+    min-height: 0;
+  }
+  .noval-view .cl-hm-row1 > .cl-hm-week .cl-hm-pane.is-on > * { flex: 0 0 auto; }
+  /* 不再用 margin-top:auto 把底行钉在卡片底边——那样无论怎么收都会看起来贴死。
+     底行紧跟图表，剩余高度统一留在卡片最下方。 */
+  .noval-view .cl-hm-row1 > .cl-hm-week .cl-hm-wkfoot { margin-top: 8px; }
+  .noval-view .cl-hm-row1 > .cl-hm-week .cl-hm-longfoot { margin-top: 6px; }
+
+  /* 近半年：格子从 9 放大到 11（21 周 × 11 + 间距正好铺满卡片宽），
+     上方三块统计框与月份行的行高收紧，腾出来的高度全给热力图；
+     底行也跟着往下落 4px，与卡片下沿仍留 8px 呼吸位。 */
+  .noval-view .cl-hm-row1 > .cl-hm-week .cl-hm-longtiles { margin-bottom: 5px; }
+  .noval-view .cl-hm-row1 > .cl-hm-week .cl-hm-longtile { padding: 3px 9px; }
+  .noval-view .cl-hm-row1 > .cl-hm-week .cl-hm-longtile b { font-size: 16px; line-height: 1.15; }
+  .noval-view .cl-hm-row1 > .cl-hm-week .cl-hm-longtile span { display: block; font-size: 9px; line-height: 1.25; }
+  .noval-view .cl-hm-row1 > .cl-hm-week .cl-hm-longmonths {
+    grid-template-columns: repeat(21, 12px);
+    gap: 2px;
+    margin-bottom: 2px;
+  }
+  .noval-view .cl-hm-row1 > .cl-hm-week .cl-hm-longmonths span { font-size: 8.5px; }
+  .noval-view .cl-hm-row1 > .cl-hm-week .cl-hm-longheat {
+    grid-template-rows: repeat(7, 12px);
+    grid-auto-columns: 12px;
+    gap: 2px;
+  }
+  .noval-view .cl-hm-row1 > .cl-hm-week .cl-hm-longheat > div { width: 12px; height: 12px; border-radius: 3.5px; }
+  .noval-view .cl-hm-row1 > .cl-hm-week .cl-hm-longfoot { margin-top: 10px; }
+  .noval-view .cl-hm-row1 > .cl-hm-week .cl-hm-longlegend > div { width: 10px; height: 10px; border-radius: 2.5px; }
 
   /* 收件箱 */
   .noval-view .cl-hm-ring { width: 44px; height: 44px; }
@@ -3268,14 +3324,14 @@ body.noval-focus .workspace-leaf-resize-handle {
   .noval-view .cl-hm-resumes { gap: 6px; }
   .noval-view .cl-hm-file { padding: 7px 9px; border-radius: 10px; }
   .noval-view .cl-hm-filetop { margin-bottom: 4px; }
-  .noval-view .cl-hm-filetree { font-size: 10px; }
-  .noval-view .cl-hm-filemeta { margin-top: 4px; font-size: 8.5px; }
+  .noval-view .cl-hm-filetree { font-size: 12px; }
+  .noval-view .cl-hm-filemeta { margin-top: 5px; font-size: 10px; }
 
   /* 模块脉搏 */
   .noval-view .cl-hm-mods { gap: 6px; }
   .noval-view .cl-hm-mod { padding: 8px 8px 7px; border-radius: 11px; }
   .noval-view .cl-hm-modico { width: 20px; height: 20px; margin-bottom: 5px; }
-  .noval-view .cl-hm-modcount { font-size: 15px; }
+  .noval-view .cl-hm-modcount { font-size: 17px; }
   .noval-view .cl-hm-modbar { margin-top: 4px; }
 
   /* 白板 / 速记 */
@@ -3288,8 +3344,6 @@ body.noval-focus .workspace-leaf-resize-handle {
 
   .noval-view .cl-hm-foot { margin-top: 6px; font-size: 8.5px; }
 }
-
-body.theme-light .noval-view .cl-hm-branch { color: #6e9460; }
 
 /* =====================================================================
    工作台外壳 · 左侧导航配色
@@ -6245,6 +6299,690 @@ body.theme-light .noval-view .cl-hm-note {
   background: var(--nv-pane-2);
   border-color: var(--nv-line);
 }
+
+/* =====================================================================
+   首页 · 顶部一栏（v0.10）
+   左侧纯几何装饰（45° 斜纹块 + 双圆环），右侧一条贴右的下划线命令框。
+   装饰不含文字与数字，也不复述下方板块已有的内容；整栏不加卡片边框。
+   ===================================================================== */
+.noval-view .cl-hm-hd {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  padding: 9px 2px 0;
+  margin-bottom: 16px;
+}
+
+.noval-view .cl-hm-hddeco {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 20px;
+}
+
+/* 45° 细斜纹块 */
+.noval-view .cl-hm-dhatch {
+  width: 92px;
+  height: 44px;
+  border-radius: 11px;
+  background: repeating-linear-gradient(45deg,
+    color-mix(in srgb, var(--hm-accent) 42%, transparent) 0 1.1px,
+    transparent 1.1px 7px);
+}
+
+/* 双圆环 */
+.noval-view .cl-hm-dring { position: relative; width: 52px; height: 52px; }
+.noval-view .cl-hm-dring i {
+  position: absolute;
+  border-radius: 50%;
+  border: 1.2px solid color-mix(in srgb, var(--hm-accent) 50%, transparent);
+}
+.noval-view .cl-hm-dring i:nth-child(1) { inset: 0; }
+.noval-view .cl-hm-dring i:nth-child(2) { inset: 11px; opacity: 0.6; }
+
+.noval-view .cl-hm-hd .cl-hm-cmd {
+  position: relative;
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
+  text-align: left;
+}
+
+/* 下划线式：没有边框盒子，只剩一条底线 */
+.noval-view .cl-hm-hd .cl-hm-cmdbar {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  height: 38px;
+  padding: 0 10px;
+  border: 0;
+  border-bottom: 1px solid var(--hm-line-strong);
+  border-radius: 0;
+  background: transparent;
+  transition: border-color 0.18s ease;
+}
+.noval-view .cl-hm-hd .cl-hm-cmdbar:focus-within {
+  border-bottom-color: var(--hm-accent);
+  box-shadow: none;
+  background: transparent;
+}
+
+.noval-view .cl-hm-cmdplus {
+  flex: 0 0 20px;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  box-shadow: none;
+  color: var(--hm-accent);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+.noval-view .cl-hm-cmdplus:hover { background: color-mix(in srgb, var(--hm-accent) 12%, transparent); }
+.noval-view .cl-hm-cmdplus svg { width: 14px; height: 14px; stroke: currentColor; fill: none; }
+
+.noval-view .cl-hm-hd .cl-hm-cmdinput {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  box-shadow: none;
+  font-family: inherit;
+  font-size: 12.5px;
+  line-height: 1.4;
+  color: var(--hm-text);
+}
+.noval-view .cl-hm-hd .cl-hm-cmdinput::placeholder { color: var(--hm-faint); }
+/* 宿主的 input[type=text]:focus 会加边框与光晕，这里必须逐态压掉 */
+.noval-view .cl-hm-hd .cl-hm-cmdinput:focus,
+.noval-view .cl-hm-hd .cl-hm-cmdinput:focus-visible,
+.noval-view .cl-hm-hd .cl-hm-cmdinput:active {
+  border: 0;
+  outline: 0;
+  box-shadow: none;
+  background: transparent;
+}
+
+.noval-view .cl-hm-cmdgo {
+  flex: 0 0 26px;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  box-shadow: none;
+  color: var(--hm-accent);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+.noval-view .cl-hm-cmdgo:hover { background: color-mix(in srgb, var(--hm-accent) 12%, transparent); }
+.noval-view .cl-hm-cmdgo svg { width: 15px; height: 15px; stroke: currentColor; fill: none; }
+
+.noval-view .cl-hm-hd .cl-hm-results { left: 0; right: 0; top: 44px; }
+
+/* 深色：装饰压暗一档，避免荧光绿比输入框还抢 */
+body.theme-dark .noval-view .cl-hm-dhatch {
+  background: repeating-linear-gradient(45deg,
+    color-mix(in srgb, var(--hm-accent) 20%, transparent) 0 1.1px,
+    transparent 1.1px 7px);
+}
+body.theme-dark .noval-view .cl-hm-dring i {
+  border-color: color-mix(in srgb, var(--hm-accent) 30%, transparent);
+}
+
+/* 顶部一栏的窄屏收缩：窄一点先收装饰，给命令框让出宽度；再窄整块收掉，只留下划线输入 */
+@container (max-width: 900px) {
+  .noval-view .cl-hm-hd { gap: 18px; margin-bottom: 18px; }
+  .noval-view .cl-hm-hddeco { gap: 14px; }
+  .noval-view .cl-hm-dhatch { width: 74px; height: 40px; }
+  .noval-view .cl-hm-dring { width: 44px; height: 44px; }
+  .noval-view .cl-hm-dring i:nth-child(2) { inset: 9px; }
+}
+
+@container (max-width: 620px) {
+  .noval-view .cl-hm-hd { gap: 0; }
+  .noval-view .cl-hm-hddeco { display: none; }
+}
+.noval-view .cl-hm-newwrap { position: relative; flex: 0 0 auto; }
+.noval-view .cl-hm-newpop {
+  position: absolute;
+  left: 0;
+  right: auto;
+  top: 34px;
+  width: 194px;
+  padding: 5px;
+  border-radius: 10px;
+  border: 1px solid var(--hm-line);
+  background: var(--hm-solid);
+  box-shadow: var(--hm-shadow);
+  z-index: 40;
+  display: none;
+}
+.noval-view .cl-hm-newpop.is-on { display: block; }
+.noval-view .cl-hm-newitem {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 7px 9px;
+  border-radius: 6px;
+  font-size: 12px;
+  color: var(--hm-text);
+  cursor: pointer;
+}
+.noval-view .cl-hm-newitem:hover { background: color-mix(in srgb, var(--interactive-accent) 8%, transparent); }
+.noval-view .cl-hm-newitemico { display: flex; color: var(--hm-muted); }
+.noval-view .cl-hm-newitemico svg { width: 14px; height: 14px; }
+.noval-view .cl-hm-results {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 52px;
+  padding: 6px;
+  border-radius: 12px;
+  border: 1px solid var(--hm-line);
+  background: var(--hm-solid);
+  box-shadow: var(--hm-shadow);
+  z-index: 29;
+  display: none;
+}
+.noval-view .cl-hm-results.is-on { display: block; }
+.noval-view .cl-hm-resgroup {
+  font-size: 9.5px;
+  letter-spacing: 0.1em;
+  color: var(--hm-faint);
+  padding: 6px 9px 3px;
+}
+.noval-view .cl-hm-resitem {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 7px 9px;
+  border-radius: 7px;
+  cursor: pointer;
+}
+.noval-view .cl-hm-resitem:hover,
+.noval-view .cl-hm-resitem.is-sel { background: color-mix(in srgb, var(--interactive-accent) 8%, transparent); }
+.noval-view .cl-hm-resname {
+  flex: 1;
+  min-width: 0;
+  font-size: 12px;
+  color: var(--hm-text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.noval-view .cl-hm-respath { font-size: 10.5px; color: var(--hm-faint); }
+.noval-view .cl-hm-resacts {
+  display: flex;
+  gap: 6px;
+  border-top: 1px solid var(--hm-line);
+  margin-top: 5px;
+  padding: 7px 5px 3px;
+  flex-wrap: wrap;
+}
+.noval-view .cl-hm-resacts button {
+  height: 26px;
+  padding: 0 9px;
+  border-radius: 6px;
+  border: 1px solid var(--hm-line);
+  font-size: 11px;
+  color: var(--hm-muted);
+  box-shadow: none;
+}
+.noval-view .cl-hm-resacts button:hover { border-color: var(--interactive-accent); color: var(--interactive-accent); }
+
+/* 首页 · 笔记活动的本周 / 近半年切换 */
+.noval-view .cl-hm-scale {
+  margin-left: auto;
+  display: flex;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 7px;
+  background: color-mix(in srgb, var(--hm-text) 5%, transparent);
+}
+.noval-view .cl-hm-scale button {
+  height: 20px;
+  padding: 0 8px;
+  border-radius: 5px;
+  font-size: 10px;
+  color: var(--hm-muted);
+  box-shadow: none;
+}
+.noval-view .cl-hm-scale button.is-on {
+  background: var(--hm-solid);
+  color: var(--hm-text);
+  font-weight: 600;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+}
+.noval-view .cl-hm-pane { display: none; }
+.noval-view .cl-hm-pane.is-on { display: block; }
+.noval-view .cl-hm-longtiles {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.noval-view .cl-hm-longtile {
+  border: 1px solid var(--hm-line);
+  border-radius: 9px;
+  background: var(--hm-panel-soft);
+  padding: 4px 9px;
+}
+.noval-view .cl-hm-longtile b {
+  display: block;
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+  color: var(--hm-text);
+}
+.noval-view .cl-hm-longtile span { font-size: 9.5px; color: var(--hm-muted); white-space: nowrap; }
+.noval-view .cl-hm-longmonths {
+  display: grid;
+  grid-template-columns: repeat(21, 9px);
+  gap: 2px;
+  justify-content: center;
+  margin-bottom: 2px;
+}
+.noval-view .cl-hm-longmonths span { font-size: 9px; color: var(--hm-faint); white-space: nowrap; }
+.noval-view .cl-hm-longheat {
+  display: grid;
+  grid-template-rows: repeat(7, 9px);
+  grid-auto-flow: column;
+  grid-auto-columns: 9px;
+  gap: 2px;
+  justify-content: center;
+}
+.noval-view .cl-hm-longheat > div {
+  width: 9px;
+  height: 9px;
+  border-radius: 2.5px;
+  background: var(--hm-track);
+}
+.noval-view .cl-hm-longheat > div.l1 { background: color-mix(in srgb, var(--hm-accent) 25%, var(--hm-track)); }
+.noval-view .cl-hm-longheat > div.l2 { background: color-mix(in srgb, var(--hm-accent) 50%, var(--hm-track)); }
+.noval-view .cl-hm-longheat > div.l3 { background: color-mix(in srgb, var(--hm-accent) 75%, var(--hm-track)); }
+.noval-view .cl-hm-longheat > div.l4 { background: var(--hm-accent); }
+.noval-view .cl-hm-longheat > div.is-today {
+  box-shadow: 0 0 0 1.5px var(--hm-solid), 0 0 0 2.6px var(--hm-accent);
+}
+.noval-view .cl-hm-longfoot {
+  margin-top: 4px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 10px;
+  color: var(--hm-faint);
+}
+.noval-view .cl-hm-longlegend { margin-left: auto; display: flex; align-items: center; gap: 3px; }
+.noval-view .cl-hm-longlegend > div { width: 9px; height: 9px; border-radius: 2px; background: var(--hm-track); }
+.noval-view .cl-hm-longlegend > div.l1 { background: color-mix(in srgb, var(--hm-accent) 25%, var(--hm-track)); }
+.noval-view .cl-hm-longlegend > div.l2 { background: color-mix(in srgb, var(--hm-accent) 50%, var(--hm-track)); }
+.noval-view .cl-hm-longlegend > div.l3 { background: color-mix(in srgb, var(--hm-accent) 75%, var(--hm-track)); }
+.noval-view .cl-hm-longlegend > div.l4 { background: var(--hm-accent); }
+
+/* 首页布局：板块高度固定，板块变多时整页向下滚动，绝不压缩已有卡片 */
+.noval-view .cl-hm-page {
+  display: flex;
+  flex-direction: column;
+}
+.noval-view .cl-hm-page > .cl-hm-hd {
+  z-index: 20;
+  flex: 0 0 auto;
+}
+.noval-view .cl-hm-cmd { z-index: 30; }
+.noval-view .cl-hm-newpop { z-index: 40; }
+.noval-view .cl-hm-results { z-index: 40; }
+.noval-view .cl-hm-bento {
+  /* 接管页面剩余高度：宽屏下第三排会把它撑满（见 @container 里的 1fr 行），
+     窄屏则 stack 排列、靠上对齐，多余空间留在底部。 */
+  flex: 1 1 auto;
+  align-content: start;
+}
+.noval-view .cl-hm-card {
+  min-height: 0;
+}
+.noval-view .cl-hm-foot { flex: 0 0 auto; }
+
+/* =====================================================================
+   今日待办 · 板块高度固定，条目在列表内滚动
+   与首页其他卡片同一套设计语言：同一个标题栏、同一套圆角与描边。
+   ===================================================================== */
+.noval-view .cl-hm-todo {
+  display: flex;
+  flex-direction: column;
+  padding-bottom: 14px;
+  /* 左上角一层很淡的绿光，让这张卡不再是纯白（其他卡片都有各自的角光/记忆色） */
+  background:
+    radial-gradient(120% 92% at 0% 4%, color-mix(in srgb, var(--hm-accent) 11%, transparent), transparent 58%),
+    linear-gradient(160deg, rgba(255, 255, 255, 0.065), rgba(255, 255, 255, 0.02) 55%),
+    var(--hm-panel);
+}
+body.theme-light .noval-view .cl-hm-todo {
+  background:
+    radial-gradient(120% 92% at 0% 4%, rgba(95, 138, 74, 0.1), transparent 58%),
+    linear-gradient(160deg, rgba(255, 255, 255, 0.92), rgba(255, 255, 255, 0.65));
+}
+.noval-view .cl-hm-todo .cl-hm-head { margin-bottom: 9px; }
+
+/* 图标块：与模块脉搏的 26px 图标块同款，缩到 24px 适配标题行 */
+.noval-view .cl-hm-todoico {
+  width: 24px;
+  height: 24px;
+  flex: 0 0 24px;
+  border-radius: 8px;
+  display: grid;
+  place-items: center;
+  background: color-mix(in srgb, var(--hm-accent) 13%, transparent);
+  color: var(--hm-accent);
+  margin-right: 1px;
+}
+body.theme-light .noval-view .cl-hm-todoico { background: rgba(95, 138, 74, 0.12); color: #5f8a4a; }
+.noval-view .cl-hm-todoico svg {
+  width: 13px;
+  height: 13px;
+  stroke: currentColor;
+  fill: none;
+  stroke-width: 1.9;
+  stroke-linecap: round;
+}
+
+/* 未完 / 全部：绿色分子 + 灰色分母，层级对齐「笔记活动」的 13 次编辑 */
+.noval-view .cl-hm-todobig {
+  display: flex;
+  align-items: baseline;
+  gap: 2px;
+  margin-left: 2px;
+  font-variant-numeric: tabular-nums;
+}
+.noval-view .cl-hm-todobig b {
+  font-size: 17px;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  color: var(--hm-accent);
+}
+.noval-view .cl-hm-todobig span { font-size: 9.5px; color: var(--hm-faint); }
+
+.noval-view .cl-hm-todoadd {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  height: 30px;
+  padding: 0 9px;
+  border-radius: 9px;
+  border: 1px solid color-mix(in srgb, var(--hm-accent) 30%, var(--hm-line-strong));
+  background: color-mix(in srgb, var(--hm-accent) 6%, var(--hm-panel-soft));
+  flex: 0 0 auto;
+  min-width: 0;
+  cursor: text;
+  transition: border-color 0.15s ease, background 0.15s ease, box-shadow 0.15s ease;
+}
+.noval-view .cl-hm-todoadd:focus-within {
+  border-color: var(--hm-accent);
+  background: var(--hm-solid);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--hm-accent) 12%, transparent);
+}
+.noval-view .cl-hm-todoaddico { flex: 0 0 12px; height: 12px; color: var(--hm-accent); }
+.noval-view .cl-hm-todoaddico svg { width: 12px; height: 12px; }
+.noval-view .cl-hm-todoadd input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  outline: 0;
+  box-shadow: none;
+  background: transparent;
+  font: inherit;
+  font-size: 11.5px;
+  line-height: normal;
+  color: var(--hm-text);
+  cursor: text;
+}
+/* 宿主主题给 input:focus 加了描边 + 光晕，会和输入行的 focus-within 叠成双层方框，这里按掉 */
+.noval-view .cl-hm-todoadd input:focus,
+.noval-view .cl-hm-todoadd input:focus-visible,
+.noval-view .cl-hm-todoadd input:active {
+  border: 0;
+  outline: 0;
+  box-shadow: none;
+  background: transparent;
+}
+.noval-view .cl-hm-todoadd input::placeholder { color: var(--hm-faint); }
+.noval-view .cl-hm-todokbd {
+  flex: 0 0 auto;
+  font-family: ui-monospace, Menlo, monospace;
+  font-size: 9px;
+  color: var(--hm-faint);
+  border: 1px solid var(--hm-line);
+  border-radius: 4px;
+  padding: 0 4px;
+}
+
+.noval-view .cl-hm-todolist {
+  flex: 1 1 auto;
+  min-height: 0;
+  margin-top: 4px;
+  padding-right: 3px;
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+}
+.noval-view .cl-hm-todolist::-webkit-scrollbar { width: 8px; }
+.noval-view .cl-hm-todolist::-webkit-scrollbar-track { background: transparent; }
+.noval-view .cl-hm-todolist::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--hm-muted) 42%, transparent);
+  border-radius: 4px;
+}
+.noval-view .cl-hm-todolist::-webkit-scrollbar-thumb:hover {
+  background: color-mix(in srgb, var(--hm-muted) 70%, transparent);
+}
+
+.noval-view .cl-hm-todoitem {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  padding: 6px 1px 6px 9px;
+  border-bottom: 1px dashed var(--hm-line-strong);
+  cursor: pointer;
+  border-radius: 6px;
+  transition: background 0.14s ease;
+}
+.noval-view .cl-hm-todoitem:last-child { border-bottom: none; }
+.noval-view .cl-hm-todoitem:hover { background: color-mix(in srgb, var(--hm-accent) 7%, transparent); }
+/* 行首的 2px 状态条：悬停露一点绿，勾完变实绿 */
+.noval-view .cl-hm-todoitem::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 2px;
+  height: 0;
+  border-radius: 2px;
+  background: transparent;
+  transition: height 0.15s ease, background 0.15s ease;
+}
+.noval-view .cl-hm-todoitem:hover::before { height: 16px; background: color-mix(in srgb, var(--hm-accent) 32%, transparent); }
+.noval-view .cl-hm-todoitem.is-done::before { height: 16px; background: var(--hm-accent); }
+
+.noval-view .cl-hm-todobox {
+  width: 16px;
+  height: 16px;
+  flex: 0 0 16px;
+  margin-top: 1px;
+  border-radius: 5px;
+  border: 1.4px solid color-mix(in srgb, var(--hm-accent) 38%, var(--hm-line-strong));
+  background: transparent;
+  position: relative;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+.noval-view .cl-hm-todoitem:hover .cl-hm-todobox { border-color: var(--hm-accent); }
+.noval-view .cl-hm-todoitem.is-done .cl-hm-todobox {
+  background: linear-gradient(135deg, #8fbf6f, #6f9a5e);
+  border-color: transparent;
+}
+.noval-view .cl-hm-todoitem.is-done .cl-hm-todobox::after {
+  content: "";
+  position: absolute;
+  left: 4.5px;
+  top: 1.5px;
+  width: 4px;
+  height: 8px;
+  border: solid #fff;
+  border-width: 0 1.6px 1.6px 0;
+  transform: rotate(42deg);
+}
+
+.noval-view .cl-hm-todotext {
+  flex: 1;
+  min-width: 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--hm-text);
+  word-break: break-word;
+}
+.noval-view .cl-hm-todoitem.is-done .cl-hm-todotext {
+  color: var(--hm-faint);
+  text-decoration: line-through;
+  text-decoration-color: var(--hm-line-strong);
+}
+.noval-view .cl-hm-todomod {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: 5px;
+  font-size: 9.5px;
+  color: var(--hm-faint);
+  white-space: nowrap;
+  vertical-align: 2px;
+}
+.noval-view .cl-hm-todomod i { width: 5px; height: 5px; border-radius: 50%; flex: 0 0 5px; }
+
+.noval-view .cl-hm-tododel {
+  opacity: 0;
+  width: 18px;
+  height: 18px;
+  flex: 0 0 18px;
+  border-radius: 5px;
+  border: 0;
+  background: transparent;
+  color: var(--hm-faint);
+  font-size: 13px;
+  line-height: 1;
+  cursor: pointer;
+  transition: opacity 0.14s ease, background 0.14s ease, color 0.14s ease;
+}
+.noval-view .cl-hm-todoitem:hover .cl-hm-tododel { opacity: 1; }
+.noval-view .cl-hm-tododel:hover { background: rgba(163, 74, 80, 0.12); color: #a34a50; }
+
+.noval-view .cl-hm-todofold {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 4px;
+  padding: 2px 1px;
+  font-size: 9.5px;
+  color: var(--hm-faint);
+  cursor: pointer;
+  border-radius: 5px;
+}
+.noval-view .cl-hm-todofold:hover { color: var(--hm-text); }
+.noval-view .cl-hm-todofold svg { width: 9px; height: 9px; transition: transform 0.15s ease; }
+.noval-view .cl-hm-todofold.is-closed svg { transform: rotate(-90deg); }
+
+.noval-view .cl-hm-todofoot {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px solid var(--hm-line);
+  font-size: 10px;
+  color: var(--hm-faint);
+}
+.noval-view .cl-hm-todofoot .bar {
+  flex: 0 1 92px;
+  height: 4px;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--hm-accent) 16%, transparent);
+  overflow: hidden;
+}
+.noval-view .cl-hm-todofoot .bar i {
+  display: block;
+  height: 100%;
+  border-radius: 2px;
+  background: linear-gradient(90deg, #8fbf6f, #6f9a5e);
+}
+.noval-view .cl-hm-todofoot b { color: var(--hm-muted); font-weight: 600; font-variant-numeric: tabular-nums; }
+
+/* 标题右侧的入口：打开待办笔记（查看历史） */
+.noval-view .cl-hm-todofile {
+  margin-left: auto;
+  font-size: 10px;
+  color: var(--hm-muted);
+  opacity: 0.75;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: color 0.15s ease, opacity 0.15s ease;
+}
+.noval-view .cl-hm-todofile:hover { color: var(--hm-accent); opacity: 1; }
+
+/* 往日未完成只露一行汇总，点了去笔记里看 */
+.noval-view .cl-hm-todohist {
+  margin-top: 9px;
+  padding-top: 1px;
+  font-size: 10px;
+  color: var(--hm-faint);
+  cursor: pointer;
+  transition: color 0.15s ease;
+}
+.noval-view .cl-hm-todohist:hover { color: var(--hm-accent); }
+
+/* 今天没有条目：内容在列表区居中，计数与底部进度一并让位 */
+.noval-view .cl-hm-todolist.is-empty {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding-bottom: 14px;
+  overflow: hidden;
+}
+.noval-view .cl-hm-todoempty { padding: 0; }
+.noval-view .cl-hm-todoempty .t {
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--hm-muted);
+}
+.noval-view .cl-hm-todoempty .s {
+  margin-top: 6px;
+  font-size: 11px;
+  line-height: 1.7;
+  color: var(--hm-faint);
+}
+.noval-view .cl-hm-todoempty .p {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 10.5px;
+  color: var(--hm-muted);
+  word-break: break-all;
+}
+.noval-view .cl-hm-todoempty .go {
+  margin-top: 9px;
+  font-size: 11px;
+  color: var(--hm-accent);
+  cursor: pointer;
+}
+.noval-view .cl-hm-todoempty .go:hover { text-decoration: underline; }
 
 
 /* ==================== noval-notes.css ==================== */

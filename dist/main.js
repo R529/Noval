@@ -22016,6 +22016,118 @@ var NovalBoardBundle = require_noval_board_core();
 var { NovalGalleryPanel } = require_noval_gallery();
 var { NovalNotesPanel } = require_noval_notes();
 var NovalAiTag = require_noval_ai_tag();
+var TODO_FILE_PRIMARY = "00-Inbox/\u5F85\u529E.md";
+var TODO_FILE_FALLBACK = "\u5F85\u529E.md";
+var TODO_DAY_HEAD = /^##\s+(\d{4}-\d{2}-\d{2})\s*$/;
+var TODO_ITEM_LINE = /^(\s*)[-*]\s+\[([ xX])\]\s+(.*)$/;
+function todoDayKey(date) {
+  const d = date || /* @__PURE__ */ new Date();
+  const pad = function(n) {
+    return String(n).padStart(2, "0");
+  };
+  return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate());
+}
+function todoNormalize(text) {
+  return String(text == null ? "" : text).replace(/\r\n?/g, "\n");
+}
+function todoRestoreEol(raw, body) {
+  return /\r\n/.test(String(raw == null ? "" : raw)) ? body.replace(/\n/g, "\r\n") : body;
+}
+function todoScan(text) {
+  const lines = todoNormalize(text).split("\n");
+  const sections = [];
+  let cur = null;
+  for (let i = 0; i < lines.length; i++) {
+    const raw = lines[i];
+    const trimmed = raw.trim();
+    const head = TODO_DAY_HEAD.exec(trimmed);
+    if (head) {
+      cur = { day: head[1], headLine: i, items: [] };
+      sections.push(cur);
+      continue;
+    }
+    if (/^#{1,2}\s+/.test(trimmed)) {
+      cur = null;
+      continue;
+    }
+    if (!cur) continue;
+    const item = TODO_ITEM_LINE.exec(raw);
+    if (!item) continue;
+    cur.items.push({
+      line: i,
+      indent: item[1] || "",
+      done: item[2].toLowerCase() === "x",
+      text: item[3].trim()
+    });
+  }
+  return sections;
+}
+function todoAddLine(text, day, content, done) {
+  const raw = text;
+  const src = todoNormalize(text);
+  const lines = src ? src.split("\n") : [];
+  const row = (done ? "- [x] " : "- [ ] ") + String(content || "").replace(/\s+/g, " ").trim();
+  const today = todoScan(src).find(function(s) {
+    return s.day === day;
+  });
+  let body;
+  if (today) {
+    lines.splice(today.headLine + 1, 0, row);
+    body = lines.join("\n");
+  } else {
+    const block = ["## " + day, row, ""];
+    const h1 = lines.findIndex(function(l) {
+      return /^#\s+/.test(l);
+    });
+    if (!src.trim()) {
+      body = "# \u5F85\u529E\n\n" + block.join("\n");
+    } else if (h1 >= 0) {
+      let at = h1 + 1;
+      while (at < lines.length && !lines[at].trim()) at++;
+      lines.splice.apply(lines, [at, 0].concat(block));
+      body = lines.join("\n");
+    } else {
+      body = block.join("\n") + "\n" + src;
+    }
+  }
+  return todoRestoreEol(raw, body);
+}
+function todoFindLine(text, day, target) {
+  const section = todoScan(text).find(function(s) {
+    return s.day === day;
+  });
+  if (!section) return -1;
+  if (target.line != null) {
+    const exact = section.items.find(function(it) {
+      return it.line === target.line && it.text === target.text && it.done === !!target.done;
+    });
+    if (exact) return exact.line;
+  }
+  const same = section.items.filter(function(it) {
+    return it.text === target.text && it.done === !!target.done;
+  });
+  return same.length ? same[0].line : -1;
+}
+function todoToggleLine(text, day, target) {
+  const raw = text;
+  const src = todoNormalize(text);
+  const lines = src.split("\n");
+  const at = todoFindLine(src, day, target);
+  if (at < 0) return null;
+  const hit = TODO_ITEM_LINE.exec(lines[at]);
+  if (!hit) return null;
+  lines[at] = (hit[1] || "") + "- [" + (target.done ? " " : "x") + "] " + hit[3].trim();
+  return todoRestoreEol(raw, lines.join("\n"));
+}
+function todoRemoveLine(text, day, target) {
+  const raw = text;
+  const src = todoNormalize(text);
+  const lines = src.split("\n");
+  const at = todoFindLine(src, day, target);
+  if (at < 0) return null;
+  lines.splice(at, 1);
+  return todoRestoreEol(raw, lines.join("\n"));
+}
 var RenameFileModal = class extends Modal {
   constructor(app, initial, onSubmit, heading) {
     super(app);
@@ -22334,7 +22446,6 @@ var DEFAULT_SETTINGS = {
   // 模块完全跟随文件树：首次使用不预置任何模块，文件树里有几个文件夹就有几个模块，
   // 一个文件夹都没有就是空列表（导航里不显示模块）。
   modules: [],
-  focusOnOpen: false,
   workspaceName: "\u4E2A\u4EBA\u5DE5\u4F5C\u53F0",
   navCollapsed: false,
   // 上次退出时卡片笔记右侧栏是否开着，用于重启后恢复
@@ -22352,7 +22463,11 @@ var DEFAULT_SETTINGS = {
   // 画布集封面配色覆盖：画布路径 -> 色板 key；缺省时按所在文件夹自动取色
   boardTints: {},
   // 画布收藏：画布路径 -> true
-  boardStars: {}
+  boardStars: {},
+  // 首页今日待办：独立于笔记存在这里，不写进用户的笔记文件
+  todos: [],
+  // 已完成条目在卡片里默认收成一行
+  todoFoldDone: true
 };
 var ACTIVE_STATUSES = [
   "active",
@@ -23837,7 +23952,6 @@ var NovalView = class extends ItemView {
     super(leaf);
     this.plugin = plugin;
     this.active = "home";
-    this.focus = false;
     this.navCollapsed = !!(plugin && plugin.settings && plugin.settings.navCollapsed);
     this._mdFiles = [];
     this._contentFiles = [];
@@ -23938,8 +24052,6 @@ var NovalView = class extends ItemView {
       window.clearTimeout(this._cardNavTimer);
       this._cardNavTimer = null;
     }
-    document.body.classList.remove("noval-focus");
-    this.focus = false;
     this.destroyGallery();
     this.destroyNotes();
   }
@@ -23966,6 +24078,35 @@ var NovalView = class extends ItemView {
     app.classList.toggle("is-nav-collapsed", !!this.navCollapsed);
     const pad = Math.max(12, Math.min(28, Math.round(w * 0.026)));
     app.style.setProperty("--cl-pad", pad + "px");
+    this.fitHomeNotes(app);
+  }
+  /* 速记卡的高度由窗口剩余空间决定：只显示能完整放下的条数，
+     宁可变少，也绝不让正文被卡片边缘切掉半行。 */
+  fitHomeNotes(root) {
+    if (!root || !root.querySelector) return;
+    const notes = root.matches && root.matches(".cl-hm-notes") ? root : root.querySelector(".cl-hm-notes");
+    if (!notes || !notes.children.length) return;
+    const items = Array.prototype.slice.call(notes.children);
+    notes.classList.remove("is-tight");
+    for (const el of items) el.style.display = "";
+    const gap = parseFloat(getComputedStyle(notes).rowGap) || 0;
+    const avail = notes.clientHeight;
+    if (!avail) return;
+    const total = (n) => {
+      let h = 0;
+      for (let i = 0; i < n; i++) h += items[i].offsetHeight;
+      return h + gap * Math.max(0, n - 1);
+    };
+    if (total(items.length) > avail) {
+      notes.classList.add("is-tight");
+      if (total(items.length) > avail) {
+        let count = items.length;
+        while (count > 1 && total(count) > avail) {
+          count -= 1;
+          items[count].style.display = "none";
+        }
+      }
+    }
   }
   getModules() {
     const list = this.plugin.settings.modules;
@@ -25021,11 +25162,6 @@ var NovalView = class extends ItemView {
       new Notice("\u8BF7\u624B\u52A8\u6253\u5F00\u8BBE\u7F6E \u2192 Noval");
     }
   }
-  setFocus(on) {
-    this.focus = on;
-    document.body.classList.toggle("noval-focus", on);
-    this.render();
-  }
   setNavCollapsed(on) {
     this.navCollapsed = !!on;
     this.plugin.settings.navCollapsed = this.navCollapsed;
@@ -25051,6 +25187,8 @@ var NovalView = class extends ItemView {
       this.notes.refresh();
       return;
     }
+    const focused = document.activeElement;
+    this._todoHadFocus = !!(focused && focused.classList && focused.classList.contains("cl-hm-todoaddinput"));
     this.render();
   }
   /* 只重建左侧导航：文件树里增删、重命名文件夹后模块列表变了，
@@ -25487,12 +25625,6 @@ var NovalView = class extends ItemView {
     });
     this.fillCardCount(cardsItem);
     const foot = nav.createDiv({ cls: "cl-navfoot" });
-    const focusBtn = foot.createDiv({ cls: "cl-navitem" });
-    focusBtn.setAttribute("aria-label", this.focus ? "\u9000\u51FA\u4E13\u6CE8" : "\u4E13\u6CE8\u6A21\u5F0F");
-    const focusIcon = focusBtn.createDiv({ cls: "cl-navicon" });
-    setIcon(focusIcon, this.focus ? "minimize" : "maximize");
-    focusBtn.createDiv({ cls: "cl-navlabel", text: this.focus ? "\u9000\u51FA\u4E13\u6CE8" : "\u4E13\u6CE8\u6A21\u5F0F" });
-    focusBtn.onclick = () => this.setFocus(!this.focus);
     const settingsBtn = foot.createDiv({ cls: "cl-navitem" });
     settingsBtn.setAttribute("aria-label", "\u8BBE\u7F6E");
     const settingsIcon = settingsBtn.createDiv({ cls: "cl-navicon" });
@@ -25510,65 +25642,93 @@ var NovalView = class extends ItemView {
     const boards = this.getBoardFiles();
     const inbox = this.inboxFiles();
     const modules = this.getModules();
-    const workspaceName = this.plugin.settings.workspaceName || "\u4E2A\u4EBA\u5DE5\u4F5C\u53F0";
-    const now = /* @__PURE__ */ new Date();
-    const hour = now.getHours();
-    const greet = hour < 5 ? "\u51CC\u6668\u597D" : hour < 9 ? "\u65E9\u4E0A\u597D" : hour < 12 ? "\u4E0A\u5348\u597D" : hour < 14 ? "\u4E2D\u5348\u597D" : hour < 18 ? "\u4E0B\u5348\u597D" : "\u665A\u4E0A\u597D";
-    const WEEKNAMES = ["SUNDAY", "MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY"];
-    const MONTHNAMES = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"];
     let captureInput = null;
-    const top = page.createDiv({ cls: "cl-hm-top cl-hm-topbot" });
-    const topBranch = top.createDiv({ cls: "cl-hm-branch" });
-    topBranch.innerHTML = '<svg viewBox="0 0 60 36" aria-hidden="true"><path d="M3 33C17 29 31 21 46 6" fill="none" stroke="currentColor" stroke-width="1.1" stroke-linecap="round"/><g fill="currentColor"><ellipse cx="17" cy="27" rx="7" ry="2.8" transform="rotate(-38 17 27)" opacity=".55"/><ellipse cx="25" cy="22" rx="7" ry="2.8" transform="rotate(-42 25 22)" opacity=".42"/><ellipse cx="28" cy="29" rx="6" ry="2.5" transform="rotate(-14 28 29)" opacity=".36"/><ellipse cx="33" cy="16" rx="6.5" ry="2.6" transform="rotate(-48 33 16)" opacity=".5"/><ellipse cx="40" cy="11" rx="5.5" ry="2.4" transform="rotate(-52 40 11)" opacity=".34"/></g></svg>';
-    const yearStart = new Date(now.getFullYear(), 0, 1);
-    const weekNoTop = Math.ceil(((now - yearStart) / 864e5 + yearStart.getDay() + 1) / 7);
-    top.createDiv({ cls: "cl-hm-topmid", text: MONTHNAMES[now.getMonth()] + " \xB7 \u7B2C " + weekNoTop + " \u5468" });
-    const topClock = top.createDiv({ cls: "cl-hm-topclk" });
-    topClock.createEl("b", { text: String(now.getHours()).padStart(2, "0") + ":" + String(now.getMinutes()).padStart(2, "0") });
-    topClock.createSpan({ text: "\u5468" + "\u65E5\u4E00\u4E8C\u4E09\u56DB\u4E94\u516D"[now.getDay()] });
-    const topGear = top.createDiv({ cls: "cl-hm-topgear" });
-    topGear.setAttribute("aria-label", "\u8BBE\u7F6E");
-    setIcon(topGear, "more-horizontal");
-    topGear.onclick = () => this.openSettings();
-    const grid = page.createDiv({ cls: "cl-hm-bento" });
-    const hero = grid.createDiv({ cls: "cl-hm-card cl-hm-hero cl-hm-s5" });
-    hero.createDiv({ cls: "cl-hm-bigdate", text: String(now.getDate()) });
-    const heroTop = hero.createDiv({ cls: "cl-hm-herotop" });
-    heroTop.createDiv({ cls: "cl-hm-live" });
-    heroTop.createSpan({ text: WEEKNAMES[now.getDay()] + " \xB7 " + MONTHNAMES[now.getMonth()] + " " + now.getDate() });
-    const heroMid = hero.createDiv({ cls: "cl-hm-heromid" });
-    const hello = heroMid.createEl("h1", { cls: "cl-hm-hello" });
-    hello.createSpan({ text: greet + "\uFF0C" });
-    hello.createSpan({ cls: "cl-hm-gradtext", text: workspaceName });
-    const meta = heroMid.createDiv({ cls: "cl-hm-herometa" });
-    const metaPart = (value, label) => {
-      meta.createSpan({ text: "" }).createEl("b", { text: String(value) });
-      meta.createSpan({ text: " " + label });
-    };
-    metaPart(modules.length, "\u4E2A\u6A21\u5757");
-    meta.createDiv({ cls: "cl-hm-sep" });
-    metaPart(boards.length, "\u5757\u767D\u677F");
-    meta.createDiv({ cls: "cl-hm-sep" });
-    metaPart(inbox.length, "\u6761\u5F85\u6574\u7406");
-    const capture = hero.createDiv({ cls: "cl-hm-capture" });
-    setIcon(capture.createDiv({ cls: "cl-hm-captico" }), "plus");
-    captureInput = capture.createEl("input", {
-      cls: "cl-hm-captinput",
-      attr: { type: "text", placeholder: "\u8BB0\u4E00\u6761\u901F\u8BB0\uFF0C\u56DE\u8F66\u4FDD\u5B58\u2026" }
+    const hd = page.createDiv({ cls: "cl-hm-hd" });
+    const hdDeco = hd.createDiv({ cls: "cl-hm-hddeco" });
+    hdDeco.createDiv({ cls: "cl-hm-dhatch" });
+    const hdRing = hdDeco.createDiv({ cls: "cl-hm-dring" });
+    hdRing.createEl("i");
+    hdRing.createEl("i");
+    const cmd = hd.createDiv({ cls: "cl-hm-cmd" });
+    const cmdBar = cmd.createDiv({ cls: "cl-hm-cmdbar" });
+    const newWrap = cmdBar.createDiv({ cls: "cl-hm-newwrap" });
+    const newBtn = newWrap.createEl("button", { cls: "cl-hm-cmdplus" });
+    newBtn.setAttribute("aria-label", "\u65B0\u5EFA");
+    newBtn.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>';
+    captureInput = cmdBar.createEl("input", {
+      cls: "cl-hm-cmdinput",
+      attr: { type: "text", placeholder: "\u8BB0\u4E00\u6761\uFF0C\u56DE\u8F66\u5B58\u8FDB\u5361\u7247\u5E93\u2026" }
     });
-    const sendBtn = capture.createDiv({ cls: "cl-hm-go" });
-    setIcon(sendBtn, "arrow-right");
+    const cmdGo = cmdBar.createEl("button", { cls: "cl-hm-cmdgo" });
+    cmdGo.setAttribute("aria-label", "\u5B58\u8FDB\u5361\u7247\u5E93");
+    cmdGo.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h13M13 6l6 6-6 6"/></svg>';
+    cmdGo.onclick = () => {
+      void submitCapture();
+    };
+    const newPop = newWrap.createDiv({ cls: "cl-hm-newpop" });
+    const results = cmd.createDiv({ cls: "cl-hm-results" });
+    const searchable = [];
+    for (const file of this.vaultFiles()) searchable.push({ g: "\u7B14\u8BB0", t: file.basename, p: file.path, file });
+    for (const file of boards) searchable.push({ g: "\u753B\u5E03", t: file.basename, p: file.path, file });
+    const notesPlugin = this.plugin.childPlugins && this.plugin.childPlugins[NOTES_ID];
+    if (notesPlugin && typeof notesPlugin.listCardFiles === "function") {
+      for (const file of notesPlugin.listCardFiles()) searchable.push({ g: "\u5361\u7247", t: file.basename, p: file.path, file });
+    }
+    for (const mod of modules) searchable.push({ g: "\u6A21\u5757", t: mod.name, p: "", mod });
+    let resultRows = [];
+    let resultSel = -1;
+    const renderResults = () => {
+      const q = String(captureInput.value || "").trim().toLowerCase();
+      if (!q) {
+        results.classList.remove("is-on");
+        resultRows = [];
+        return;
+      }
+      const hits = searchable.filter((x) => (x.t + " " + x.p).toLowerCase().includes(q)).slice(0, 6);
+      resultRows = hits;
+      if (resultSel >= hits.length) resultSel = -1;
+      const grouped = [];
+      hits.forEach((x, i) => {
+        if (!grouped.length || grouped[grouped.length - 1].g !== x.g) grouped.push({ g: x.g, rows: [] });
+        grouped[grouped.length - 1].rows.push({ x, i });
+      });
+      results.empty();
+      grouped.forEach((group) => {
+        results.createDiv({ cls: "cl-hm-resgroup", text: group.g });
+        group.rows.forEach(({ x, i }) => {
+          const row = results.createDiv({ cls: "cl-hm-resitem" + (i === resultSel ? " is-sel" : "") });
+          row.createSpan({ cls: "cl-hm-resname", text: x.t });
+          row.createSpan({ cls: "cl-hm-respath", text: x.p || (x.mod ? "\u6A21\u5757" : "") });
+          row.onclick = () => {
+            if (x.mod) this.go(x.mod.id);
+            else this.openFile(x.file);
+            results.classList.remove("is-on");
+          };
+        });
+      });
+      const acts = results.createDiv({ cls: "cl-hm-resacts" });
+      const addAct = (label, fn) => {
+        const btn = acts.createEl("button", { text: label });
+        btn.onclick = () => {
+          fn();
+          results.classList.remove("is-on");
+        };
+      };
+      addAct("\u5B58\u6210\u901F\u8BB0\u5361\u7247", () => submitCapture());
+      addAct("\u65B0\u5EFA\u7B14\u8BB0", () => createRootNote());
+      results.classList.add("is-on");
+    };
     const submitCapture = async () => {
       const text = String(captureInput.value || "").trim();
       if (!text) {
         captureInput.focus();
         return;
       }
-      const noval = this.plugin.childPlugins && this.plugin.childPlugins[NOTES_ID];
-      if (noval && typeof noval.appendCard === "function") {
-        const ok = await noval.appendCard(text);
+      if (notesPlugin && typeof notesPlugin.appendCard === "function") {
+        const ok = await notesPlugin.appendCard(text);
         if (ok) {
           captureInput.value = "";
+          results.classList.remove("is-on");
           window.setTimeout(() => {
             if (this.active === "home") this.refresh();
           }, 320);
@@ -25577,14 +25737,90 @@ var NovalView = class extends ItemView {
         this.quickCapture();
       }
     };
+    const createRootNote = async () => {
+      const stamp = (/* @__PURE__ */ new Date()).toISOString().slice(0, 10).replace(/-/g, "");
+      let path = "\u672A\u547D\u540D\u7B14\u8BB0 " + stamp + ".md";
+      let n = 1;
+      while (this.app.vault.getAbstractFileByPath(path)) path = "\u672A\u547D\u540D\u7B14\u8BB0 " + stamp + "-" + n++ + ".md";
+      try {
+        const file = await this.app.vault.create(path, "");
+        this.openFile(file);
+      } catch (e) {
+        new Notice("\u65B0\u5EFA\u7B14\u8BB0\u5931\u8D25\uFF1A" + (e && e.message ? e.message : e));
+      }
+    };
+    captureInput.addEventListener("input", () => {
+      resultSel = -1;
+      renderResults();
+    });
+    captureInput.addEventListener("focus", renderResults);
     captureInput.addEventListener("keydown", (evt) => {
-      if (evt.key === "Enter") {
+      if (evt.key === "ArrowDown") {
+        resultSel = Math.min(resultRows.length - 1, resultSel + 1);
+        renderResults();
         evt.preventDefault();
-        submitCapture();
+        return;
+      }
+      if (evt.key === "ArrowUp") {
+        resultSel = Math.max(-1, resultSel - 1);
+        renderResults();
+        evt.preventDefault();
+        return;
+      }
+      if (evt.key === "Escape") {
+        results.classList.remove("is-on");
+        resultSel = -1;
+        return;
+      }
+      if (evt.key !== "Enter") return;
+      evt.preventDefault();
+      if (evt.shiftKey) {
+        void submitCapture();
+        return;
+      }
+      if (evt.ctrlKey || evt.metaKey) {
+        void createRootNote();
+        return;
+      }
+      if (resultRows.length && resultSel >= 0) {
+        const hit = resultRows[resultSel];
+        if (hit.mod) this.go(hit.mod.id);
+        else this.openFile(hit.file);
+        results.classList.remove("is-on");
+      } else if (String(captureInput.value || "").trim()) {
+        void submitCapture();
       }
     });
-    sendBtn.onclick = submitCapture;
-    const weekCard = grid.createDiv({ cls: "cl-hm-card cl-hm-week cl-hm-s4" });
+    newBtn.onclick = (evt) => {
+      evt.stopPropagation();
+      newPop.classList.toggle("is-on");
+    };
+    const addNewItem = (label, icon, fn) => {
+      const item = newPop.createDiv({ cls: "cl-hm-newitem" });
+      setIcon(item.createSpan({ cls: "cl-hm-newitemico" }), icon);
+      item.createSpan({ text: label });
+      item.onclick = () => {
+        newPop.classList.remove("is-on");
+        fn();
+      };
+    };
+    addNewItem("\u65B0\u5EFA\u7B14\u8BB0", "file-plus", () => void createRootNote());
+    addNewItem("\u65B0\u5EFA\u901F\u8BB0\u5361\u7247", "plus", () => this.quickCapture());
+    addNewItem("\u65B0\u5EFA\u753B\u5E03", "presentation", () => {
+      const board = this.plugin.childPlugins && this.plugin.childPlugins[BOARD_ID];
+      if (board && typeof board.createBoard === "function") void board.createBoard();
+      else this.go("canvas");
+    });
+    addNewItem("\u65B0\u5EFA\u6A21\u5757", "folder-plus", () => this.openModuleEditor(null));
+    page.addEventListener("click", (evt) => {
+      if (!evt.target.closest(".cl-hm-newwrap")) newPop.classList.remove("is-on");
+      if (!evt.target.closest(".cl-hm-cmd")) results.classList.remove("is-on");
+    });
+    const grid = page.createDiv({ cls: "cl-hm-bento" });
+    const row1 = grid.createDiv({ cls: "cl-hm-row1" });
+    const todoCard = row1.createDiv({ cls: "cl-hm-card cl-hm-todo" });
+    this.renderHomeTodos(todoCard);
+    const weekCard = row1.createDiv({ cls: "cl-hm-card cl-hm-week" });
     const dayMs = 864e5;
     const today = /* @__PURE__ */ new Date();
     today.setHours(0, 0, 0, 0);
@@ -25594,8 +25830,24 @@ var NovalView = class extends ItemView {
     const weekNo = Math.ceil(((today - onejan) / dayMs + onejan.getDay() + 1) / 7);
     const weekCn = "\u65E5\u4E00\u4E8C\u4E09\u56DB\u4E94\u516D"[today.getDay()];
     const weekHead = weekCard.createDiv({ cls: "cl-hm-head" });
-    weekHead.createDiv({ cls: "cl-hm-title", text: "\u672C\u5468\u8282\u594F" });
-    weekHead.createDiv({ cls: "cl-hm-sub", text: "\u7B2C " + weekNo + " \u5468 \xB7 " + (today.getMonth() + 1) + "/" + today.getDate() + " \u5468" + weekCn });
+    weekHead.createDiv({ cls: "cl-hm-title", text: "\u7B14\u8BB0\u6D3B\u52A8" });
+    const weekScale = weekHead.createDiv({ cls: "cl-hm-scale" });
+    const weekPane = weekCard.createDiv({ cls: "cl-hm-pane is-on" });
+    const longPane = weekCard.createDiv({ cls: "cl-hm-pane" });
+    const weekScaleBtn = weekScale.createEl("button", { cls: "is-on", text: "\u672C\u5468" });
+    const longScaleBtn = weekScale.createEl("button", { text: "\u8FD1\u534A\u5E74" });
+    weekScaleBtn.onclick = () => {
+      weekPane.classList.add("is-on");
+      longPane.classList.remove("is-on");
+      weekScaleBtn.classList.add("is-on");
+      longScaleBtn.classList.remove("is-on");
+    };
+    longScaleBtn.onclick = () => {
+      longPane.classList.add("is-on");
+      weekPane.classList.remove("is-on");
+      longScaleBtn.classList.add("is-on");
+      weekScaleBtn.classList.remove("is-on");
+    };
     const buckets = /* @__PURE__ */ new Map();
     let recentCount = 0;
     const recentFrom = todayTime - 6 * dayMs;
@@ -25620,7 +25872,7 @@ var NovalView = class extends ItemView {
     let lastWeekActive = 0;
     for (let i = 0; i <= todayIdx; i++) if ((buckets.get(monday - 7 * dayMs + i * dayMs) || 0) > 0) lastWeekActive++;
     const dayDelta = thisWeekActive - lastWeekActive;
-    const wkTop = weekCard.createDiv({ cls: "cl-hm-wktop" });
+    const wkTop = weekPane.createDiv({ cls: "cl-hm-wktop" });
     const wkNum = wkTop.createDiv({ cls: "cl-hm-wknum" });
     wkNum.createEl("strong", { text: String(recentCount) });
     wkNum.createSpan({ text: "\u6B21\u7F16\u8F91" });
@@ -25629,7 +25881,7 @@ var NovalView = class extends ItemView {
     const cmpCls = dayDelta > 0 ? "cl-hm-cmp up" : dayDelta < 0 ? "cl-hm-cmp down" : "cl-hm-cmp";
     const cmpText = dayDelta > 0 ? "\u25B2 \u8F83\u4E0A\u5468 +" + dayDelta + " \u5929" : dayDelta < 0 ? "\u25BC \u8F83\u4E0A\u5468 " + dayDelta + " \u5929" : "\u2014 \u8F83\u4E0A\u5468 \u6301\u5E73";
     wkStats.createDiv({ cls: cmpCls, text: cmpText });
-    const wkChart = weekCard.createDiv({ cls: "cl-hm-wkchart" });
+    const wkChart = weekPane.createDiv({ cls: "cl-hm-wkchart" });
     const maxC = Math.max(1, ...weekCounts);
     const W = 300, H = 74, baseY = 66, maxH = 56, barW = 22;
     let svgInner = '<defs><linearGradient id="wkBarGrad" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8fbf6f"/><stop offset="1" stop-color="#6f9a5e"/></linearGradient></defs>';
@@ -25660,7 +25912,7 @@ var NovalView = class extends ItemView {
       const sp = wkLabels.createSpan({ text: dayLabels[i] + (i === todayIdx ? " \xB7 \u4ECA\u5929" : "") });
       if (i === todayIdx) sp.addClass("is-today");
     }
-    const wkFoot = weekCard.createDiv({ cls: "cl-hm-wkfoot" });
+    const wkFoot = weekPane.createDiv({ cls: "cl-hm-wkfoot" });
     const todayEl = wkFoot.createDiv({ cls: "cl-hm-wktoday" + (todayCount > 0 ? "" : " idle") });
     todayEl.createSpan({ cls: "dot" });
     todayEl.createSpan({ text: todayCount > 0 ? "\u4ECA\u65E5\u5DF2\u7F16\u8F91 " + todayCount + " \u4E2A\u6587\u4EF6" : "\u4ECA\u65E5\u8FD8\u6CA1\u52A8\u7B14" });
@@ -25670,12 +25922,62 @@ var NovalView = class extends ItemView {
     progBar.createEl("i").style.width = Math.round(thisWeekActive / 7 * 100) + "%";
     prog.createEl("b", { text: thisWeekActive + "/7 \u5929" });
     if (todayCount === 0) {
-      const nudge = weekCard.createDiv({ cls: "cl-hm-wknudge", text: "\u4ECA\u5929\u8FD8\u6CA1\u52A8\u7B14\uFF0C\u53BB\u901F\u8BB0\u4E00\u6761 \u2192" });
+      weekPane.addClass("has-nudge");
+      const nudge = weekPane.createDiv({ cls: "cl-hm-wknudge", text: "\u4ECA\u5929\u8FD8\u6CA1\u52A8\u7B14\uFF0C\u53BB\u901F\u8BB0\u4E00\u6761 \u2192" });
       nudge.onclick = () => {
         if (captureInput) captureInput.focus();
       };
     }
-    const inboxCard = grid.createDiv({ cls: "cl-hm-card cl-hm-inbox cl-hm-s3" });
+    const heatDays = 21 * 7;
+    const heatCounts = new Array(heatDays).fill(0);
+    const heatCreated = new Array(heatDays).fill(0);
+    const heatFiles = [...this._contentFiles, ...boards];
+    for (const file of heatFiles) {
+      const changed = Number(file.stat && file.stat.mtime) || 0;
+      const born = Number(file.stat && file.stat.ctime) || changed;
+      const cDay = Math.floor((todayTime - new Date(born).setHours(0, 0, 0, 0)) / dayMs);
+      if (cDay >= 0 && cDay < heatDays) heatCreated[heatDays - 1 - cDay] += 1;
+      const dDay = Math.floor((todayTime - new Date(changed).setHours(0, 0, 0, 0)) / dayMs);
+      if (dDay >= 0 && dDay < heatDays) heatCounts[heatDays - 1 - dDay] += 1;
+    }
+    const longTiles = longPane.createDiv({ cls: "cl-hm-longtiles" });
+    const longTile = (value, label) => {
+      const tile = longTiles.createDiv({ cls: "cl-hm-longtile" });
+      tile.createEl("b", { text: String(value) });
+      tile.createSpan({ text: label });
+    };
+    longTile(heatCreated[heatDays - 1], "\u4ECA\u5929\u65B0\u5EFA");
+    longTile(heatCounts[heatDays - 1], "\u4ECA\u5929\u7F16\u8F91");
+    let longStreak = 0;
+    for (let i = heatDays - 1; i >= 0; i--) {
+      if (heatCounts[i] > 0) longStreak += 1;
+      else if (i < heatDays - 1) break;
+    }
+    longTile(longStreak, "\u8FDE\u7EED\u8BB0\u5F55\u5929");
+    const longMonths = longPane.createDiv({ cls: "cl-hm-longmonths" });
+    const longHeat = longPane.createDiv({ cls: "cl-hm-longheat" });
+    let lastMonth = -1;
+    for (let w = 0; w < 21; w++) {
+      const first2 = new Date(todayTime - (20 - w) * 7 * dayMs);
+      const m = first2.getMonth();
+      longMonths.createSpan({ text: m !== lastMonth ? m + 1 + "\u6708" : "" });
+      lastMonth = m;
+      for (let d = 0; d < 7; d++) {
+        const idx = w * 7 + d;
+        const n = heatCounts[idx];
+        const level = n === 0 ? 0 : n <= 2 ? 1 : n <= 5 ? 2 : n <= 10 ? 3 : 4;
+        const cell = longHeat.createDiv({ cls: level ? "l" + level : "" });
+        if (idx === heatDays - 1) cell.addClass("is-today");
+        cell.setAttribute("title", new Date(todayTime - (heatDays - 1 - idx) * dayMs).toLocaleDateString() + " \xB7 " + n + " \u6B21\u7F16\u8F91");
+      }
+    }
+    const longFoot = longPane.createDiv({ cls: "cl-hm-longfoot" });
+    longFoot.createSpan({ text: "\u8FD1 21 \u5468 \xB7 \u6D3B\u8DC3 " + heatCounts.filter((n) => n > 0).length + " \u5929" });
+    const longLegend = longFoot.createDiv({ cls: "cl-hm-longlegend" });
+    longLegend.createSpan({ text: "\u5C11" });
+    for (let i = 0; i <= 4; i++) longLegend.createDiv({ cls: i ? "l" + i : "" });
+    longLegend.createSpan({ text: "\u591A" });
+    const inboxCard = row1.createDiv({ cls: "cl-hm-card cl-hm-inbox" });
     const inboxHead = inboxCard.createDiv({ cls: "cl-hm-head" });
     inboxHead.createDiv({ cls: "cl-hm-title", text: "\u6536\u4EF6\u7BB1" });
     inboxHead.createDiv({ cls: "cl-hm-sub", text: "\u672A\u5F52\u5C5E" });
@@ -25791,6 +26093,13 @@ var NovalView = class extends ItemView {
     setIcon(addTile.createDiv(), "plus");
     addTile.createSpan({ text: "\u65B0\u5EFA\u6A21\u5757" });
     addTile.onclick = () => this.openModuleEditor(null);
+    const noteCard = grid.createDiv({ cls: "cl-hm-card cl-hm-s5" });
+    const noteHead = noteCard.createDiv({ cls: "cl-hm-head" });
+    noteHead.createDiv({ cls: "cl-hm-title", text: "\u901F\u8BB0" });
+    noteHead.createDiv({ cls: "cl-hm-sub", text: (this._cardCount || 0) + " \u6761\u5361\u7247" });
+    const noteMore = noteHead.createDiv({ cls: "cl-hm-more", text: "\u6253\u5F00 \u203A" });
+    noteMore.onclick = () => this.go("notes");
+    const noteWrap = noteCard.createDiv({ cls: "cl-hm-notes" });
     const boardCard = grid.createDiv({ cls: "cl-hm-card cl-hm-s7" });
     const boardHead = boardCard.createDiv({ cls: "cl-hm-head" });
     boardHead.createDiv({ cls: "cl-hm-title", text: "\u6700\u8FD1\u753B\u5E03" });
@@ -25799,7 +26108,7 @@ var NovalView = class extends ItemView {
     boardMore.onclick = () => this.openNovalGallery();
     const boardGrid = boardCard.createDiv({ cls: "cl-hm-boards" });
     const boardEls = [];
-    boards.slice(0, 3).forEach((file, index) => {
+    boards.slice(0, 8).forEach((file, index) => {
       const board = boardGrid.createDiv({ cls: "cl-hm-board" });
       const art = board.createDiv({ cls: "cl-hm-art" });
       this.renderBoardArt(art, index % 3);
@@ -25814,16 +26123,250 @@ var NovalView = class extends ItemView {
     if (!boards.length) {
       boardGrid.createDiv({ cls: "cl-hm-empty", text: "\u8FD8\u6CA1\u6709\u767D\u677F\uFF0C\u53BB\u753B\u5E03\u96C6\u65B0\u5EFA\u4E00\u5F20\u3002" });
     }
-    const noteCard = grid.createDiv({ cls: "cl-hm-card cl-hm-s5" });
-    const noteHead = noteCard.createDiv({ cls: "cl-hm-head" });
-    noteHead.createDiv({ cls: "cl-hm-title", text: "\u901F\u8BB0" });
-    noteHead.createDiv({ cls: "cl-hm-sub", text: (this._cardCount || 0) + " \u6761\u5361\u7247" });
-    const noteMore = noteHead.createDiv({ cls: "cl-hm-more", text: "\u6253\u5F00 \u203A" });
-    noteMore.onclick = () => this.go("notes");
-    const noteWrap = noteCard.createDiv({ cls: "cl-hm-notes" });
     page.createDiv({ cls: "cl-hm-foot", text: "\u6570\u636E\u5B9E\u65F6\u8BFB\u53D6 \xB7 Noval v" + this.plugin.manifest.version });
     this.fillHomeBoards(boardEls);
     this.fillHomeCards(noteWrap);
+  }
+  /* 今日待办：条目存在插件设置里（不写用户的笔记文件），卡片高度固定，列表自身滚动。 */
+  /* 待办笔记路径：默认 00-Inbox/待办.md；没有 00-Inbox 就退回库根目录 */
+  todoFilePath() {
+    const custom = this.plugin.settings && this.plugin.settings.todoFile;
+    if (custom) return custom;
+    const inbox = this.app.vault.getAbstractFileByPath("00-Inbox");
+    return inbox ? TODO_FILE_PRIMARY : TODO_FILE_FALLBACK;
+  }
+  async readTodoDoc() {
+    const path = this.todoFilePath();
+    const file = this.app.vault.getAbstractFileByPath(path);
+    if (!file) return { path, exists: false, text: "" };
+    return { path, exists: true, text: await this.app.vault.cachedRead(file) };
+  }
+  /* 今天的条目 + 往日未完成条数（往日只计数，不进卡片） */
+  async loadTodoState() {
+    const doc = await this.readTodoDoc();
+    const day = todoDayKey();
+    const sections = todoScan(doc.text);
+    const today = sections.find((s) => s.day === day);
+    let pastOpen = 0;
+    sections.forEach((s) => {
+      if (s.day >= day) return;
+      s.items.forEach((it) => {
+        if (!it.done) pastOpen++;
+      });
+    });
+    return {
+      day,
+      path: doc.path,
+      exists: doc.exists,
+      items: today ? today.items : [],
+      pastOpen
+    };
+  }
+  /* 读-改-写走 vault.process，两个窗口同时勾选也不会互相覆盖 */
+  async writeTodoDoc(mutator) {
+    const file = this.app.vault.getAbstractFileByPath(this.todoFilePath());
+    if (!file) return false;
+    let changed = false;
+    if (typeof this.app.vault.process === "function") {
+      await this.app.vault.process(file, (data2) => {
+        const next2 = mutator(String(data2 || ""));
+        if (next2 == null) return data2;
+        changed = true;
+        return next2;
+      });
+      return changed;
+    }
+    const data = await this.app.vault.read(file);
+    const next = mutator(String(data || ""));
+    if (next == null) return false;
+    await this.app.vault.modify(file, next);
+    return true;
+  }
+  async saveTodoBody(body) {
+    const path = this.todoFilePath();
+    const file = this.app.vault.getAbstractFileByPath(path);
+    if (!file) {
+      await this.app.vault.create(path, body);
+      return;
+    }
+    await this.app.vault.modify(file, body);
+  }
+  async addTodoItem(content) {
+    const state = await this.loadTodoState();
+    if (!state.exists) {
+      await this.saveTodoBody(todoAddLine("", state.day, content));
+      return;
+    }
+    const ok = await this.writeTodoDoc((data) => todoAddLine(data, state.day, content));
+    if (!ok) new Notice("\u6CA1\u627E\u5230\u300C" + state.day + "\u300D\u8FD9\u4E00\u8282\uFF0C\u8BF7\u68C0\u67E5 " + state.path);
+  }
+  async openTodoNote() {
+    const file = this.app.vault.getAbstractFileByPath(this.todoFilePath());
+    if (!file) {
+      new Notice("\u8FD8\u6CA1\u6709\u5F85\u529E\u7B14\u8BB0\uFF0C\u5728\u5361\u7247\u91CC\u52A0\u4E00\u6761\u5C31\u4F1A\u81EA\u52A8\u521B\u5EFA\u3002");
+      return;
+    }
+    await this.app.workspace.getLeaf(false).openFile(file);
+  }
+  /* 早期版本把待办存在 data.json，这里一次性搬到今天的节里 */
+  async migrateLegacyTodos(list) {
+    let body = (await this.readTodoDoc()).text;
+    const day = todoDayKey();
+    list.slice().reverse().forEach((t) => {
+      if (!t || !t.text) return;
+      body = todoAddLine(body, day, String(t.text), !!t.done);
+    });
+    await this.saveTodoBody(body);
+  }
+  renderHomeTodos(container) {
+    const settings = this.plugin.settings;
+    const head = container.createDiv({ cls: "cl-hm-head" });
+    const headIco = head.createDiv({ cls: "cl-hm-todoico" });
+    headIco.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6.5h3M4 12h3M4 17.5h3M10.5 6.5h9M10.5 12h9M10.5 17.5h9"/></svg>';
+    head.createDiv({ cls: "cl-hm-title", text: "\u4ECA\u65E5\u5F85\u529E" });
+    const countEl = head.createDiv({ cls: "cl-hm-todobig" });
+    const countOpen = countEl.createEl("b");
+    const countAll = countEl.createSpan();
+    const fileLink = head.createDiv({ cls: "cl-hm-todofile", text: "\u5F85\u529E\u7B14\u8BB0 \u203A" });
+    fileLink.onclick = () => {
+      void this.openTodoNote();
+    };
+    const addRow = container.createDiv({ cls: "cl-hm-todoadd" });
+    setIcon(addRow.createDiv({ cls: "cl-hm-todoaddico" }), "plus");
+    const input = addRow.createEl("input", {
+      cls: "cl-hm-todoaddinput",
+      attr: { type: "text", placeholder: "\u52A0\u4E00\u6761\u5F85\u529E\uFF0C\u56DE\u8F66\u5B58\u8FDB\u4ECA\u5929", "aria-label": "\u65B0\u5EFA\u5F85\u529E" }
+    });
+    addRow.createSpan({ cls: "cl-hm-todokbd", text: "\u23CE" });
+    const wantFocus = this._todoHadFocus === true;
+    this._todoHadFocus = false;
+    if (this._todoDraft) input.value = this._todoDraft;
+    input.addEventListener("input", () => {
+      this._todoDraft = input.value;
+    });
+    if (wantFocus) window.setTimeout(() => {
+      if (input.isConnected) input.focus();
+    }, 0);
+    addRow.addEventListener("mousedown", (evt) => {
+      if (evt.target === input) return;
+      evt.preventDefault();
+      input.focus();
+    });
+    const listEl = container.createDiv({ cls: "cl-hm-todolist" });
+    const foot = container.createDiv({ cls: "cl-hm-todofoot" });
+    foot.createSpan({ text: "\u4ECA\u65E5\u5B8C\u6210" });
+    const barFill = foot.createSpan({ cls: "bar" }).createEl("i");
+    const footNum = foot.createEl("b");
+    let state = null;
+    const draw = () => {
+      if (!listEl.isConnected) return;
+      const keepTop = listEl.scrollTop;
+      listEl.empty();
+      listEl.classList.remove("is-empty");
+      foot.style.display = "";
+      countEl.style.display = "";
+      if (!state) {
+        listEl.scrollTop = keepTop;
+        return;
+      }
+      const items = state.items;
+      const doneCount = items.filter((t) => t.done).length;
+      const openCount = items.length - doneCount;
+      if (!items.length) {
+        countEl.style.display = "none";
+        foot.style.display = "none";
+        listEl.classList.add("is-empty");
+        const box = listEl.createDiv({ cls: "cl-hm-todoempty" });
+        box.createDiv({ cls: "t", text: "\u4ECA\u5929\u8FD8\u6CA1\u6709\u5F85\u529E" });
+        const sub = box.createDiv({ cls: "s" });
+        sub.createSpan({ text: "\u56DE\u8F66\u8BB0\u4E00\u6761\uFF0C\u5199\u8FDB " });
+        sub.createSpan({ cls: "p", text: state.path });
+        sub.createSpan({ text: " \u7684\u4ECA\u5929\u8FD9\u4E00\u8282" });
+        if (state.pastOpen) {
+          const go = box.createDiv({ cls: "go", text: "\u5F80\u65E5\u8FD8\u6709 " + state.pastOpen + " \u6761\u672A\u5B8C\u6210 \u2192" });
+          go.onclick = () => {
+            void this.openTodoNote();
+          };
+        }
+        listEl.scrollTop = keepTop;
+        return;
+      }
+      countOpen.setText(String(openCount));
+      countAll.setText("/ " + items.length);
+      footNum.setText(doneCount + " / " + items.length);
+      barFill.style.width = (items.length ? Math.round(doneCount / items.length * 100) : 0) + "%";
+      const makeItem = (todo) => {
+        const row = listEl.createDiv({ cls: "cl-hm-todoitem" + (todo.done ? " is-done" : "") });
+        row.createDiv({ cls: "cl-hm-todobox" });
+        row.createDiv({ cls: "cl-hm-todotext", text: todo.text });
+        const del = row.createEl("button", {
+          cls: "cl-hm-tododel",
+          text: "\xD7",
+          attr: { "aria-label": "\u5220\u9664\u5F85\u529E" }
+        });
+        del.onclick = (evt) => {
+          evt.stopPropagation();
+          const snap = { line: todo.line, text: todo.text, done: todo.done };
+          void this.writeTodoDoc((data) => todoRemoveLine(data, state.day, snap)).then((ok) => {
+            if (!ok) new Notice("\u5728\u5F85\u529E\u7B14\u8BB0\u91CC\u6CA1\u627E\u5230\u8FD9\u4E00\u6761\uFF0C\u53EF\u80FD\u5DF2\u88AB\u6539\u52A8");
+            void reload();
+          });
+        };
+        row.onclick = () => {
+          const snap = { line: todo.line, text: todo.text, done: todo.done };
+          void this.writeTodoDoc((data) => todoToggleLine(data, state.day, snap)).then((ok) => {
+            if (!ok) new Notice("\u5728\u5F85\u529E\u7B14\u8BB0\u91CC\u6CA1\u627E\u5230\u8FD9\u4E00\u6761\uFF0C\u53EF\u80FD\u5DF2\u88AB\u6539\u52A8");
+            void reload();
+          });
+        };
+      };
+      items.filter((t) => !t.done).forEach(makeItem);
+      if (doneCount) {
+        const folded = settings.todoFoldDone !== false;
+        const fold = listEl.createDiv({ cls: "cl-hm-todofold" + (folded ? " is-closed" : "") });
+        setIcon(fold.createSpan(), "chevron-down");
+        fold.createSpan({ text: "\u5DF2\u5B8C\u6210 " + doneCount + " \u6761" + (folded ? " \xB7 \u70B9\u5F00" : " \xB7 \u6536\u8D77") });
+        fold.onclick = (evt) => {
+          evt.stopPropagation();
+          settings.todoFoldDone = !folded;
+          void this.plugin.persistSettings();
+          draw();
+        };
+        if (!folded) items.filter((t) => t.done).forEach(makeItem);
+      }
+      if (state.pastOpen) {
+        const hist = listEl.createDiv({ cls: "cl-hm-todohist", text: "\u5F80\u65E5\u8FD8\u6709 " + state.pastOpen + " \u6761\u672A\u5B8C\u6210 \u2192" });
+        hist.onclick = () => {
+          void this.openTodoNote();
+        };
+      }
+      listEl.scrollTop = keepTop;
+    };
+    const reload = () => this.loadTodoState().then((next) => {
+      state = next;
+      draw();
+    });
+    input.addEventListener("keydown", (evt) => {
+      if (evt.key !== "Enter") return;
+      evt.preventDefault();
+      const text = String(input.value || "").trim();
+      if (!text) return;
+      input.value = "";
+      this._todoDraft = "";
+      void this.addTodoItem(text.slice(0, 200)).then(() => {
+        void reload();
+        listEl.scrollTop = 0;
+        if (input.isConnected) input.focus();
+      });
+    });
+    const legacy = Array.isArray(settings.todos) ? settings.todos.slice() : [];
+    if (legacy.length) {
+      settings.todos = [];
+      void this.plugin.persistSettings();
+      void this.migrateLegacyTodos(legacy).then(reload);
+    } else {
+      void reload();
+    }
   }
   /* 白板封面：三种抽象画布缩略图，纯 SVG，不依赖外部资源。 */
   renderBoardArt(wrap, variant) {
@@ -25886,7 +26429,7 @@ var NovalView = class extends ItemView {
     }
   }
   async fillHomeCards(container) {
-    const cards = await this.getRecentCards(2);
+    const cards = await this.getRecentCards(3);
     if (!container.isConnected || this.active !== "home") return;
     container.empty();
     if (!cards.length) {
@@ -25898,15 +26441,17 @@ var NovalView = class extends ItemView {
     }
     for (const card of cards) {
       const row = container.createDiv({ cls: "cl-hm-note" });
-      const meta = row.createDiv({ cls: "cl-hm-notedate" });
-      meta.createSpan({ text: card.date ? card.date.slice(5) : "" });
-      if (card.time) meta.createSpan({ text: " " + card.time });
-      row.createDiv({ cls: "cl-hm-notetext", text: card.text });
+      const meta = row.createDiv({ cls: "cl-hm-notemeta" });
+      const date = meta.createDiv({ cls: "cl-hm-notedate" });
+      date.createSpan({ text: card.date ? card.date.slice(5) : "" });
+      if (card.time) date.createSpan({ text: " " + card.time });
       if (card.tags && card.tags.length) {
-        row.createDiv({ cls: "cl-hm-notetag", text: "#" + card.tags[0] });
+        meta.createDiv({ cls: "cl-hm-notetag", text: "#" + card.tags[0] });
       }
+      row.createDiv({ cls: "cl-hm-notetext", text: card.text });
       row.onclick = () => this.openCardInNotes(card);
     }
+    requestAnimationFrame(() => this.fitHomeNotes(container));
   }
   makePanel(parent, title, actionText, onAction) {
     const panel = parent.createDiv({ cls: "cl-panel" });
@@ -27126,12 +27671,6 @@ var NovalSettingTab = class extends PluginSettingTab {
         });
       })
     );
-    new Setting(containerEl).setName("\u6253\u5F00\u65F6\u8FDB\u5165\u4E13\u6CE8\u6A21\u5F0F").setDesc("\u9690\u85CF\u5DE6\u4FA7\u680F\u3001\u6807\u7B7E\u680F\u548C\u72B6\u6001\u680F\uFF0C\u4FDD\u7559\u53F3\u4FA7\u680F\uFF0C\u65B9\u4FBF\u540C\u65F6\u4F7F\u7528 Noval \u548C\u5176\u4ED6\u9762\u677F\u3002").addToggle(
-      (toggle) => toggle.setValue(this.plugin.settings.focusOnOpen).onChange(async (value) => {
-        this.plugin.settings.focusOnOpen = value;
-        await this.plugin.saveSettings();
-      })
-    );
     new Setting(containerEl).setName("\u6A21\u5757").setHeading();
     new Setting(containerEl).setName("\u6A21\u5757\u4E0E\u6587\u4EF6\u6811").setDesc(
       "\u6A21\u5757\u4E0E\u6587\u4EF6\u5939\u4E00\u4E00\u5BF9\u5E94\uFF1A\u6A21\u5757\u9875\u53EA\u663E\u793A\u8BE5\u6587\u4EF6\u5939\u4E0B\u76F4\u63A5\u5B58\u653E\u7684\u7B14\u8BB0\uFF0C\u5B50\u6587\u4EF6\u5939\u4F1A\u81EA\u52A8\u6210\u4E3A\u5B50\u6A21\u5757\u3002\u65B0\u5EFA\u6A21\u5757\u65F6\u4F1A\u540C\u6B65\u521B\u5EFA\u540C\u540D\u6587\u4EF6\u5939\u3002"
@@ -27264,21 +27803,6 @@ module.exports = class NovalPlugin extends Plugin {
       callback: () => this.activateView()
     });
     this.addCommand({
-      id: "open-noval-focus",
-      name: "\u6253\u5F00 Noval\uFF08\u4E13\u6CE8\u6A21\u5F0F\uFF09",
-      callback: () => this.activateView(true)
-    });
-    this.addCommand({
-      id: "toggle-noval-focus",
-      name: "\u5207\u6362 Noval \u4E13\u6CE8\u6A21\u5F0F",
-      callback: () => {
-        const leaf = this.app.workspace.getLeavesOfType(VIEW_TYPE)[0];
-        if (leaf && leaf.view && leaf.view.setFocus) {
-          leaf.view.setFocus(!leaf.view.focus);
-        }
-      }
-    });
-    this.addCommand({
       id: "toggle-noval-nav",
       name: "\u5207\u6362 Noval \u4FA7\u680F",
       callback: () => {
@@ -27405,16 +27929,6 @@ module.exports = class NovalPlugin extends Plugin {
       })
     );
     this.registerEvent(this.app.metadataCache.on("resolved", () => this.requestRefresh()));
-    this.registerEvent(
-      this.app.workspace.on("active-leaf-change", (leaf) => {
-        const type = leaf && leaf.view ? leaf.view.getViewType() : null;
-        if (type === VIEW_TYPE) {
-          if (leaf.view.focus) document.body.classList.add("noval-focus");
-        } else {
-          document.body.classList.remove("noval-focus");
-        }
-      })
-    );
   }
   // 素材归属表跟着文件改名 / 删除走，避免记录指向不存在的旧路径。
   remapOwnership(oldPath, newPath) {
@@ -27464,7 +27978,6 @@ module.exports = class NovalPlugin extends Plugin {
     if (changed) this.saveSettings();
   }
   onunload() {
-    document.body.classList.remove("noval-focus");
     this.unloadBundledPlugins();
   }
   // 处理更名前留在工作区里的旧标签页。
@@ -27825,7 +28338,6 @@ module.exports = class NovalPlugin extends Plugin {
   async persistSettings() {
     const data = await this.readHostData();
     data.modules = this.settings.modules;
-    data.focusOnOpen = this.settings.focusOnOpen;
     data.workspaceName = this.settings.workspaceName;
     data.navCollapsed = !!this.settings.navCollapsed;
     data.novalSidebarOpen = !!this.settings.novalSidebarOpen;
@@ -27833,6 +28345,8 @@ module.exports = class NovalPlugin extends Plugin {
     data.inboxAssigned = this.settings.inboxAssigned || {};
     data.inboxPolicy = this.settings.inboxPolicy || "root";
     data.hiddenModuleFolders = this.settings.hiddenModuleFolders || [];
+    data.todos = Array.isArray(this.settings.todos) ? this.settings.todos : [];
+    data.todoFoldDone = this.settings.todoFoldDone !== false;
     await this.writeHostData();
   }
   async saveSettings() {
@@ -27857,15 +28371,12 @@ module.exports = class NovalPlugin extends Plugin {
       if (leaf.view && typeof leaf.view.syncInboxNavCount === "function") leaf.view.syncInboxNavCount();
     });
   }
-  async activateView(forceFocus) {
+  async activateView() {
     let leaf = this.app.workspace.getLeavesOfType(VIEW_TYPE)[0];
     if (!leaf) {
       leaf = this.app.workspace.getLeaf("tab");
       await leaf.setViewState({ type: VIEW_TYPE, active: true });
     }
     this.app.workspace.revealLeaf(leaf);
-    if ((forceFocus || this.settings.focusOnOpen) && leaf.view && leaf.view.setFocus) {
-      leaf.view.setFocus(true);
-    }
   }
 };
