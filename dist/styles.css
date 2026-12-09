@@ -13515,64 +13515,99 @@ body.theme-light .noval-view .cl-hm-todoico { background: rgba(95, 138, 74, 0.12
   font-weight: 500;
 }
 
-/* ====== 列表视图 · 子模块笔记徽标（v0.7.1 新增）====== */
-.cl-mdv-row.has-child-note {
+/* ====== 子模块笔记徽标 · 层级配色（0.9.11 定稿）=======
+   设计：徽标是「实心色块 + 白字」，像 GitHub 标签；色相 = 层级，明度 = 主题。
+   · 浅色主题：中等明度的实心色，白字对比 5:1 以上；
+   · 深色主题：明度抬到 44%，饱和度略降，深底上依然是清楚的色块；
+   · 同一层里不同模块由 JS 在色相上拉开 ±15°，两个孙模块不会再同色；
+   · 模块自设了颜色时 JS 会写 --hue，这里一律让 --hue 优先，不改用户配置。 */
+.noval-view .cl-mdv-row,
+.noval-view .cl-md-tile {
+  --depth-s: 64%;
+  --depth-solid-l: 36%;
+  --depth-text-l: 33%;
+}
+.theme-dark .noval-view .cl-mdv-row,
+.theme-dark .noval-view .cl-md-tile {
+  --depth-s: 56%;
+  --depth-solid-l: 44%;
+  --depth-text-l: 74%;
+}
+
+/* 带徽标的行最前面多一个 grid 子项，补一列给它，其余列宽不变 */
+.noval-view .cl-mdv-row.has-child-note {
   padding-left: 4px;
 }
-.cl-mdv-rowmod {
+
+.noval-view .cl-mdv-rowmod,
+.noval-view .cl-md-tilemod {
+  --solid: var(--hue, hsl(var(--depth-hue, 220), var(--depth-s), var(--depth-solid-l)));
+  --tone: var(--hue, hsl(var(--depth-hue, 220), var(--depth-s), var(--depth-text-l)));
+}
+
+.noval-view .cl-mdv-rowmod {
   flex: 0 0 auto;
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: 5px;
   margin-left: 6px;
   padding: 2px 7px 2px 5px;
-  border-radius: 4px;
-  background: color-mix(in srgb, var(--hue, var(--interactive-accent)) 14%, transparent);
-  color: var(--hue, var(--interactive-accent));
+  border-radius: 5px;
+  background: var(--solid);
+  color: #fff;
   font-size: 10.5px;
-  line-height: 1;
-  font-weight: 500;
+  line-height: 1.25;
+  font-weight: 600;
+  letter-spacing: .01em;
   cursor: pointer;
   transition: filter .15s;
 }
-.cl-mdv-rowmod:hover { filter: brightness(.92); }
-.cl-mdv-rowmodico {
+.noval-view .cl-mdv-rowmod:hover { filter: brightness(1.08); }
+.noval-view .cl-mdv-rowmodico {
   display: inline-block;
-  width: 11px;
-  height: 11px;
+  width: 7px;
+  height: 7px;
   border-radius: 2px;
-  background: var(--hue, var(--interactive-accent));
+  background: rgba(255, 255, 255, 0.92);
 }
-.cl-mdv-rowmodname { white-space: nowrap; max-width: 80px; overflow: hidden; text-overflow: ellipsis; }
+.noval-view .cl-mdv-rowmodname { white-space: nowrap; max-width: 80px; overflow: hidden; text-overflow: ellipsis; }
 
-/* ====== 网格视图 · 子模块笔记徽标（v0.7.1 新增）====== */
-.cl-md-tile.has-child-note {
+/* 行尾那个模块标签保持淡底深字，和实心徽标形成主次 */
+.noval-view .cl-mdv-tag {
+  color: var(--tone);
+  background: color-mix(in srgb, var(--solid) 14%, transparent);
+  border-color: color-mix(in srgb, var(--solid) 30%, transparent);
+}
+
+/* ====== 网格视图 · 子模块笔记徽标 ====== */
+.noval-view .cl-md-tile.has-child-note {
   position: relative;
 }
-.cl-md-tilemod {
+.noval-view .cl-md-tilemod {
   position: absolute;
   top: 8px;
   left: 8px;
   display: inline-flex;
   align-items: center;
-  gap: 3px;
-  padding: 2px 6px 2px 4px;
-  border-radius: 4px;
-  background: rgba(0, 0, 0, .55);
+  gap: 4px;
+  padding: 2px 7px 2px 5px;
+  border-radius: 5px;
+  /* 卡片上可能压着封面图：实心色块天然不透明，任何图上都读得清 */
+  background: var(--solid);
   color: #fff;
   font-size: 10px;
-  line-height: 1;
-  font-weight: 500;
-  backdrop-filter: blur(2px);
+  line-height: 1.25;
+  font-weight: 600;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.28);
 }
-.cl-md-tilemodico {
+.noval-view .cl-md-tilemodico {
   display: inline-block;
-  width: 9px;
-  height: 9px;
-  border-radius: 2px;
-  background: var(--interactive-accent);
+  width: 6px;
+  height: 6px;
+  border-radius: 1.5px;
+  background: rgba(255, 255, 255, 0.92);
 }
-.cl-md-tilemodname { white-space: nowrap; max-width: 60px; overflow: hidden; text-overflow: ellipsis; }
+.noval-view .cl-md-tilemodname { white-space: nowrap; max-width: 60px; overflow: hidden; text-overflow: ellipsis; }
 
 /* ============================================================
    画布集 · 优化稿（与 noval-gallery-redesign.html 对齐）

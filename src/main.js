@@ -5144,7 +5144,27 @@ var NovalView = class extends ItemView {
     }
     const selected = this._mdSel;
     let includeChildren = !!this._mdIncludeChildren;
-    const depthHuePalette = ["#b394af", "#e9c77e", "#ce7379", "#7fa9b6", "#5d86a4"];
+    /* 子模块徽标：颜色按「层级」分色系，同一层里不同模块再把色相拉开 ±15°。
+       只写色相（--depth-hue），明度和饱和度交给 CSS 按主题给；
+       徽标本身是实心色块 + 白字，淡色描边在浅底和深底上都不够看。
+       模块自己设了 color 的，仍然优先用它自己的颜色，不改用户配置。 */
+    const DEPTH_HUES = [160, 265, 25, 210, 320];
+    const depthHueOf = (depth, key) => {
+      const level = Math.max(1, Number(depth) || 1);
+      const base = DEPTH_HUES[(level - 1) % DEPTH_HUES.length];
+      const text = String(key || "");
+      let hash = 0;
+      for (let i = 0; i < text.length; i += 1) hash = (hash * 33 + text.charCodeAt(i)) % 97;
+      return base + (hash % 3) * 15 - 15;
+    };
+    const ownerHueKey = (entry) => entry && entry.owner ? entry.owner.id || entry.owner.name : "";
+    const paintDepth = (el, entry, fallback) => {
+      const explicit = entry && entry.owner && entry.owner.color
+        ? entry.owner.color
+        : (entry && entry.depth > 0 ? "" : fallback);
+      if (explicit) el.style.setProperty("--hue", explicit);
+      else el.style.setProperty("--depth-hue", String(depthHueOf(entry ? entry.depth : 1, ownerHueKey(entry))));
+    };
     const currentPoolOf = () => includeChildren ? wrappedTree : wrappedSelf;
     const toggleSelect = (path) => {
       if (selected.has(path)) selected.delete(path);
@@ -5275,6 +5295,7 @@ var NovalView = class extends ItemView {
       const grid = page.createDiv({ cls: "cl-mdv-mods" });
       children.forEach((child, index) => {
         const childTree = this.moduleTreeNoteFiles(child);
+        const childKids = this.submodulesOf(child);
         const childNewest = childTree.length ? childTree.reduce((max, file) => Math.max(max, file.stat.mtime), 0) : 0;
         const card = grid.createDiv({ cls: "cl-mdv-modcard" });
         card.style.setProperty("--hue", childHue(child, index));
@@ -5284,11 +5305,16 @@ var NovalView = class extends ItemView {
         top.createSpan({ cls: "cl-mdv-huedot" });
         top.createSpan({ cls: "cl-mdv-mcname", text: child.name });
         const num = card.createDiv({ cls: "cl-mdv-mcnum" });
-        num.appendText(String(this.moduleNoteFiles(child).length));
+        /* 与侧栏、页头的「含子模块 N 篇」同一口径：本层 + 所有后代。
+           以前这里用本层数量，只有孙模块、本层没有笔记的模块会显示 0 篇。 */
+        num.appendText(String(childTree.length));
         num.createSpan({ text: "\u7BC7" });
+        const metaBits = [];
+        if (childKids.length) metaBits.push("\u542B " + childKids.length + " \u4E2A\u5B50\u6A21\u5757");
+        if (childNewest) metaBits.push("\u6700\u8FD1 " + fmtDate(childNewest));
         card.createDiv({
           cls: "cl-mdv-mcmeta",
-          text: childNewest ? "\u6700\u8FD1 " + fmtDate(childNewest) : "\u6682\u65E0\u7B14\u8BB0"
+          text: metaBits.length ? metaBits.join(" \xB7 ") : "\u6682\u65E0\u7B14\u8BB0"
         });
         card.onclick = () => this.go(child.id);
         card.oncontextmenu = (event) => {
@@ -5371,8 +5397,7 @@ var NovalView = class extends ItemView {
           row.dataset.path = file.path;
           row.addEventListener("dragstart", (event) => this.startFileDrag(event, file));
           row.addEventListener("dragend", () => this.endFileDrag());
-          const rowHue = entry.owner && entry.owner.color ? entry.owner.color : depthHuePalette[(entry.depth || 0) % depthHuePalette.length];
-          row.style.setProperty("--hue", entry.depth > 0 ? rowHue : tint);
+          paintDepth(row, entry, tint);
           if (entry.depth > 0 && entry.owner) {
             const badge = row.createDiv({ cls: "cl-mdv-rowmod" });
             badge.createSpan({ cls: "cl-mdv-rowmodico" });
@@ -5437,6 +5462,9 @@ var NovalView = class extends ItemView {
         tile.dataset.path = file.path;
         tile.addEventListener("dragstart", (event) => this.startFileDrag(event, file));
         tile.addEventListener("dragend", () => this.endFileDrag());
+        /* 卡片视图以前不给 tile 设颜色，徽标永远是黑底 + 主题色圆点；
+           现在和列表视图共用同一套层级色（只写色相，明度由 CSS 按主题给）。 */
+        if (entry.depth > 0 && entry.owner) paintDepth(tile, entry, tint);
         const thumb = tile.createDiv({ cls: "cl-md-thumb" });
         paintNoteThumb(this.app, thumb, file);
         if (this._mdMulti) {
